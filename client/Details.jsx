@@ -1,0 +1,171 @@
+import { useState } from 'react';
+import { requirementStatus, testStatus } from '../shared/domain.mjs';
+import { useApp, I, Avatar, Owner, Badge, Priority, Modal, Empty, dateTime } from './ui.jsx';
+import { AttributeChanges, AttributeDetails } from './AttributeValues.jsx';
+
+function Steps({steps}){
+  return <ol className="steps">{steps.map((s,i)=><li key={i}>
+    <span>{s.action}</span><p><strong>Expected</strong> {s.expected}</p>
+  </li>)}</ol>;
+}
+export function Snapshot({item,attributeDefinitions}) {
+  const {project}=useApp();
+  return <div className="snapshot">
+    <strong>{item.title}</strong><Owner id={item.ownerId}/>
+    {item.steps?<><p>{item.preconditions}</p><Steps steps={item.steps}/><p>Requirements · {item.requirementIds.join(', ')||'None'}</p></>:
+      <><div className="row wrap"><Badge value={item.status}/><Priority value={item.priority}/>{item.type}</div>
+        <p>{item.statement}</p>{item.rationale&&<p>Rationale · {item.rationale}</p>}<p>Parent · {item.parentId||'None'}</p>
+        <AttributeDetails item={item} definitions={attributeDefinitions??project?.attributes}
+          includeArchived={!!attributeDefinitions}/></>}
+  </div>;
+}
+function Revisions({item}) {
+  const {state,users}=useApp();
+  const entries=state.history.filter(r=>r.itemId===item.id).reverse();
+  const fields={title:'Title',statement:'Statement',ownerId:'Owner',rationale:'Rationale',status:'Status',type:'Type',priority:'Priority',parentId:'Parent',requirementIds:'Linked requirements',preconditions:'Preconditions',steps:'Steps'};
+  function value(key,v){
+    if(key==='ownerId')return users.find(u=>u.id===v)?.name||'Unassigned';
+    if(key==='steps')return <Steps steps={v}/>;
+    return (Array.isArray(v)?v.join(', '):v)||'None';
+  }
+  return <div className="stack">{entries.map(({snapshot,authorId,createdAt,revision},i)=>{
+    const prev=entries[i+1]?.snapshot;
+    const changed=Object.keys(fields).filter(k=>prev&&JSON.stringify(prev[k])!==JSON.stringify(snapshot[k]));
+    const full=<Snapshot item={snapshot} attributeDefinitions={entries[i].attributeDefinitions}/>;
+    return <details className="panel revision" key={revision} open={i===0}>
+      <summary><span>Revision {revision}{i===0?' · Current':''}</span>
+        <small>{users.find(u=>u.id===authorId)?.name} · {dateTime(createdAt)}</small></summary>
+      {prev?<>{changed.map(k=><div className="diff" key={k}>
+        <strong>{fields[k]}</strong>
+        <div className="removed"><span>Before</span>{value(k,prev[k])}</div>
+        <div className="added"><span>After</span>{value(k,snapshot[k])}</div>
+      </div>)}
+      <AttributeChanges before={entries[i+1]} after={entries[i]}/>
+      <details><summary>Full revision</summary>{full}</details></>:full}
+    </details>;
+  })}</div>;
+}
+function Comments({item,comments}) {
+  const {submit,busy,users}=useApp();
+  const [text,change]=useState(''), [err,error]=useState('');
+  async function send(e){
+    e.preventDefault();
+    if(!text.trim()||busy)return;
+    try{await submit({type:'comment',itemId:item.id,text});change('');error('');}
+    catch(err){error(err.message);}
+  }
+  return <div className="stack">
+    {!comments.length&&<p className="muted">No comments yet. Start the discussion below.</p>}
+    {comments.map(c=>{
+      const u=users.find(u=>u.id===c.authorId);
+      return <div key={c.id} className="discussion"><Avatar user={u} size={30}/><div><strong>{u?.name}</strong> <small>{dateTime(c.createdAt)}</small><p>{c.text}</p></div></div>;
+    })}
+    <form className="composer" onSubmit={send}><textarea aria-label="Add a comment" placeholder="Add a comment…" maxLength={4000} rows={3} value={text} onChange={e=>change(e.target.value)}/>
+      {err&&<p role="alert" className="error">{err}</p>}
+      <button className="btn primary" disabled={busy||!text.trim()}><I name="Send" size={15}/>Post comment</button></form>
+  </div>;
+}
+function Runs({item}) {
+  const {state,users}=useApp();
+  const runs=state.runs.filter(r=>r.testId===item.id).reverse();
+  if(!runs.length)return <Empty icon="Play" title="Not run" text="Record a result after following the test procedure."/>;
+  return <div className="stack">{runs.map(r=>
+    <section key={r.id} className="panel run">
+      <div className="split"><Badge value={r.result}/><small>{dateTime(r.createdAt)}</small></div>
+      <p>{r.notes||'No notes recorded.'}</p>
+      <small>Recorded by {users.find(u=>u.id===r.authorId)?.name} · Procedure v{r.testRevision}</small>
+      <small>{Object.entries(r.requirementRevisions).map(([id,v])=>id+' v'+v).join(' · ')}</small>
+    </section>)}</div>;
+}
+function RecordRow({item,showStatement}) {
+  const {state,openItem}=useApp();
+  return <button className="record-row" onClick={()=>openItem(item.id)}>
+    <span className="mono">{item.id}</span>
+    <span>{item.title}{showStatement&&<span className="related-statement">{item.statement}</span>}</span>
+    <Badge plain value={item.steps?testStatus(state,item):item.status}/><I name="ChevronRight" size={15}/>
+  </button>;
+}
+function Related({item,linked,full,parent}) {
+  const {canEdit,edit,state,project}=useApp();
+  const test=!!item.steps;
+  const children=!test&&full ? state.requirements.filter(r=>r.parentId===item.id) : [];
+  return <>
+    {!test&&full&&<AttributeDetails item={item} definitions={project.attributes} linksOnly/>}
+    {!test&&full&&item.parentId&&<section className="related">
+      <h3>{parent&&!parent.parentId?'Level 1 parent':'Previous parent link'}</h3>
+      {parent?<RecordRow item={parent} showStatement/>:<small>Parent {item.parentId} is unavailable.</small>}
+    </section>}
+    {!test&&full&&(!item.parentId||children.length>0)&&<section className="related">
+      <div className="split"><h3>{item.parentId?'Children outside the two levels':'Level 2 children'} · {children.length}</h3>
+        {canEdit&&!item.parentId&&<button className="link" onClick={()=>edit({kind:'requirement',parentId:item.id})}><I name="Plus" size={14}/>New child</button>}
+      </div>
+      {children.map(r=><RecordRow item={r} key={r.id} showStatement/>)}
+      {!children.length&&<small>No child requirements</small>}
+    </section>}
+    <section className="related">
+      <div className="split"><h3>Linked {test?'requirements':'test cases'} · {linked.length}</h3>
+        {canEdit&&<button className="link" onClick={()=>edit(test?{kind:'test',item}:{kind:'test',requirementId:item.id})}>
+          <I name={test?'Pencil':'Plus'} size={14}/>{test?'Edit links':'New test'}</button>}
+      </div>
+      {linked.map(x=><RecordRow key={x.id} item={x} showStatement={test&&full}/>)}
+      {!linked.length&&<p className="muted small">{test?'Select requirements by editing this test.':'Create a test or link this requirement from an existing test case.'}</p>}
+    </section>
+  </>;
+}
+export function Details({id,tab,close}) {
+  const {state,canEdit,edit,isDemo,project}=useApp();
+  const [copyState,copied]=useState('');
+  async function copyReference(){
+    const value=isDemo?id:window.location.origin+'/#item='+encodeURIComponent(id);
+    try{
+      await navigator.clipboard.writeText(value);
+      copied('Copied');
+      setTimeout(()=>copied(''),2400);
+    }catch{copied(value);}
+  }
+  const item=state.requirements.find(r=>r.id===id)||state.tests.find(t=>t.id===id);
+  const [selected,select]=useState(tab);
+  if(!item)return null;
+  const test=!!item.steps;
+  const parent=item.parentId&&state.requirements.find(r=>r.id===item.parentId);
+  const level=!item.parentId?'Level 1 · Parent':parent&&!parent.parentId?'Level 2 · Child':'Review hierarchy';
+  const comments=state.comments.filter(c=>c.itemId===id);
+  const linked=test?state.requirements.filter(r=>item.requirementIds.includes(r.id)):state.tests.filter(t=>t.requirementIds.includes(id));
+  const tabs=[['details',test?'Procedure':'Details'],['links','Links'],...(test?[['runs','Results']]:[]),['comments','Comments'],['history','History']];
+  const status=test?testStatus(state,item):requirementStatus(state,item);
+  return <Modal drawer width={600} title={<span className="row"><I name={test?'FlaskConical':'NotebookText'} size={18}/><span className="mono">{id}</span><span className="rev-tag">v{item.revision}</span>
+    <button className="btn ghost sm" onClick={copyReference}>
+      <I name={copyState==='Copied'?'Check':isDemo?'Copy':'Link2'} size={14}/>
+      {copyState==='Copied'?'Copied':isDemo?'Copy ID':'Copy link'}</button></span>} onClose={close}>
+    <div className="record">
+      {copyState&&copyState!=='Copied'&&<input className="copy-reference" aria-label="Copy this reference" value={copyState} readOnly onFocus={e=>e.target.select()}/>}
+      <h2>{item.title}</h2>
+      <div className="row wrap record-toolbar">
+        {!test&&<span className="record-level">{level}</span>}
+        <Badge value={test?status:item.status}/>
+        {!test&&<Priority value={item.priority}/>}
+        {canEdit&&<><button className="btn sm edit" onClick={()=>edit({kind:test?'test':'requirement',item})}><I name="Pencil" size={14}/>Edit</button>
+          {test&&<button className="btn primary sm" onClick={()=>edit({kind:'run',item})}><I name="Play" size={14}/>Record result</button>}</>}
+      </div>
+      <nav className="tabs" aria-label="Record information">{tabs.map(([key,label])=>
+        <button key={key} onClick={()=>select(key)} aria-current={selected===key?'page':undefined}>{label}{key==='comments'&&!!comments.length&&<b>{comments.length}</b>}</button>)}</nav>
+      {status==='Stale'&&<p className="stale">The procedure or a linked requirement changed after testing. Run the affected tests again.</p>}
+      {selected==='details'&&<div className="stack record-details">
+        {test?<>{item.preconditions&&<section><h3>Preconditions</h3><p>{item.preconditions}</p></section>}<section><h3>Procedure</h3><Steps steps={item.steps}/></section></>:
+          <><section><h3>Requirement statement</h3><p className="statement">{item.statement}</p></section>
+            {item.rationale&&<section><h3>Rationale</h3><p>{item.rationale}</p></section>}</>}
+        <div className="properties">
+          <span>Owner</span><Owner id={item.ownerId}/>
+          {!test&&<><span>Type</span><div>{item.type}</div><span>Verification</span><div><Badge value={status} plain/></div></>}
+          <span>Updated</span><div>{dateTime(item.updatedAt)}</div>
+        </div>
+        {!test&&<AttributeDetails item={item} definitions={project.attributes}/>}
+        <Related item={item} linked={linked}/>
+      </div>}
+      {selected==='comments'&&<Comments item={item} comments={comments}/>}
+      {selected==='history'&&<Revisions item={item}/>}
+      {selected==='runs'&&<Runs item={item}/>}
+      {selected==='links'&&<div className="stack"><Related item={item} linked={linked} parent={parent} full/></div>}
+    </div>
+  </Modal>;
+}

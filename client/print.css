@@ -1,0 +1,72 @@
+/* The specification is added only while the export print dialog is open. */
+body > .rms-report { display: none; }
+
+@media print {
+  @page { margin: 16mm 15mm; }
+  html:has(body.rms-print), body.rms-print {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    min-width: 0 !important;
+    background: white !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body.rms-print > :not(.rms-report), body.rms-print ::backdrop { display: none !important; }
+  body.rms-print > .rms-report {
+    display: block !important;
+    background: white;
+    color: #192b40;
+    overflow-wrap: anywhere;
+    font: 10.5pt/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    text-align: left;
+  }
+  .rms-report :is(header, article) {
+    display: block;
+    position: static;
+    height: auto;
+    width: auto;
+    border: none;
+    background: white;
+    margin: 0;
+    padding: 3mm 0;
+    break-inside: avoid;
+  }
+  .rms-report article { border-top: 1px solid #c3cdd9; }
+  .rms-report article.rms-root { border-top: 1.5px solid #4141ba; }
+  .rms-report article.rms-child {
+    margin-left: 6mm;
+    padding-left: 4mm;
+    border-left: 1.5px solid #c3cdd9;
+  }
+  .rms-report .rms-child h3 { font-size: 11.5pt; }
+  .rms-report h1, .rms-report h2, .rms-report h3 {
+    line-height: 1.15;
+    font-weight: 650;
+    margin: 1mm 0 2mm;
+    letter-spacing: -.02em;
+    color: #142741;
+    break-after: avoid;
+  }
+  .rms-report h1 { font-size: 26pt; }
+  .rms-report h2 { font-size: 17pt; margin-top: 5mm; }
+  .rms-report h3 { font-size: 13pt; }
+  .rms-report .rms-new-page { break-before: page; }
+  .rms-report p, .rms-report li { margin: 1.3mm 0; white-space: pre-wrap; }
+  .rms-report .rms-kicker {
+    color: #4141ba;
+    font: 600 9pt/1.35 ui-monospace, monospace;
+    white-space: pre-wrap;
+    break-after: avoid;
+  }
+  .rms-report .rms-counts {
+    padding-top: 3mm;
+    margin-top: 4mm;
+    border-top: 2px solid #4949d5;
+    font-weight: 600;
+  }
+  .rms-report .rms-detail { font-size: 9.5pt; color: #394d64; }
+  .rms-report ol { padding-left: 6mm; margin: 2.5mm 0; list-style: decimal; }
+  .rms-report li { break-inside: avoid; }
+  .rms-report li::marker { font-weight: 600; }
+}

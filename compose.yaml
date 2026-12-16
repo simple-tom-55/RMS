@@ -1,0 +1,19 @@
+services:
+  app:
+    image: ${RMS_IMAGE:-rms:local}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+    ports:
+      - "127.0.0.1:4310:4310"
+    volumes:
+      - data:/var/lib/rms
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+volumes:
+  data:

@@ -1,0 +1,60 @@
+stages: [verify, publish, deploy]
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+verify:
+  stage: verify
+  rules:
+    - when: on_success
+  image: node:24-alpine
+  interruptible: true
+  script:
+    - npm ci --no-audit --no-fund
+    - npm run check:build
+    - npm test
+    - sh deploy/test.sh
+
+publish:
+  stage: publish
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+  image:
+    name: moby/buildkit:rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+  script:
+    - |
+      set -eu
+      . ./deploy/registry.sh
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=. --local dockerfile=. \
+        --output "type=image,name=$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA,push=true" \
+        --metadata-file release.json
+  artifacts:
+    paths: [release.json]
+    expire_in: 7 days
+
+# Dedicated, protected shell runner on the target Linux host. See docs/gitlab.md.
+deploy:
+  stage: deploy
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $RMS_DEPLOY == "true"'
+  tags: [rms-deploy]
+  needs:
+    - job: publish
+      artifacts: true
+  environment:
+    name: production
+  resource_group: rms-production
+  interruptible: false
+  script:
+    - |
+      digest=$(jq -er '.["containerimage.digest"]' release.json)
+      sh deploy/release.sh deploy "$digest"

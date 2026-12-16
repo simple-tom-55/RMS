@@ -1,0 +1,11 @@
+*
+!client/
+!client/**
+!scripts/
+!scripts/**
+!shared/
+!shared/**
+!server/
+!server/**
+!package*.json
+!THIRD-PARTY.md

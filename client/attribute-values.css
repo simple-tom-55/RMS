@@ -1,0 +1,85 @@
+.rms-attribute-fields {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 17px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.rms-attribute-fields h3 { font-size: 14px; margin-bottom: -2px; }
+.rms-attribute-fields .field small { font-size: 12px; }
+.rms-attribute-fields input[type=url] {
+  font: 13px/1.45 ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+fieldset.rms-attribute-checks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  font-size: 13px;
+}
+.rms-attribute-checks legend {
+  padding: 0;
+  margin: 0 0 6px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.rms-attribute-checks > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 4px;
+  padding: 4px;
+  max-height: 185px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.rms-attribute-checks label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 33px;
+  padding: 6px 9px;
+  cursor: pointer;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.rms-attribute-checks label:hover { background: var(--bg); }
+.rms-attribute-checks label:has(:checked) { background: var(--tint); color: #403fb7; }
+
+.rms-attribute-text, .rms-attribute-list, .rms-attribute-link {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.rms-attribute-list { margin: 0; padding: 0 0 0 17px; }
+.rms-attribute-list li+li { margin-top: 3px; }
+.rms-attribute-list li::marker { color: var(--accent); }
+.rms-attribute-link {
+  display: inline-flex;
+  align-items: flex-start;
+  max-width: 100%;
+  gap: 6px;
+  color: #4546c4;
+  vertical-align: top;
+  text-decoration: none;
+}
+.rms-attribute-link svg { margin-top: 3px; }
+.rms-attribute-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.rms-attribute-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rms-attribute-details h3 { font-size: 13px; }
+.rms-attribute-details dl { margin: 11px 0 0; font-size: 13px; }
+.rms-attribute-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  gap: 14px;
+  align-items: baseline;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.rms-attribute-details dt { color: #55637a; }
+.rms-attribute-details dd { margin: 0; }
+@media (max-width: 520px) {
+  .rms-attribute-details dl > div { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .rms-attribute-details dt { font-size: 12px; font-weight: 550; }
+}

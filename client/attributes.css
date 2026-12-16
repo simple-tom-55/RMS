@@ -1,0 +1,88 @@
+/* Attributes in review views */
+.heading .row:has(.manage-attributes) { flex-wrap:wrap; row-gap:8px }
+.filter-menu label { gap:10px; overflow-wrap:anywhere }
+.filter-menu label span { min-width:0 }
+.filter-menu select { flex:none }
+.filter-menu label:not(.attr-filter) + .attr-filter { border-top:1px solid var(--border); padding-top:12px }
+.attr-column,.attr-config { overflow-wrap:anywhere }
+.attr-config { font-weight:550; color:var(--accent) }
+.chips .btn { max-width:100%; height:auto; min-height:30px; padding-block:4px; white-space:normal; overflow-wrap:anywhere; text-align:left }
+.register .col-attribute { width:185px; min-width:160px; white-space:normal; overflow-wrap:anywhere }
+.register .col-attribute button { text-align:left; height:auto; min-height:40px; padding-block:6px }
+.attr-cell { min-width:125px; max-width:265px; padding-block:6px; font-size:13px; cursor:text }
+.register.full-text .attr-cell { padding-block:0 }
+.matrix-attributes { margin:9px 0 0; display:grid; gap:6px; font-size:12.5px }
+.matrix-attributes div { min-width:0 }
+.matrix-attributes dt { font-weight:550; color:#66718b; margin-bottom:2px; font-size:12px }
+.matrix-attributes dd { margin:0 }
+@container (max-width:849px) {
+  .register.full-text .col-attribute .attr-cell { min-width:0; max-width:100% }
+  .register.full-text.requirements tbody tr .col-attribute { flex:1 1 210px; max-width:100%; overflow-wrap:anywhere }
+}
+/* Project-level definitions and bulk edits */
+.attr-manager { color:#26324a; font-size:13.5px; overflow-wrap:anywhere }
+.attr-manager .error { margin-top:14px }
+.attr-manager .attr-toolbar { flex-wrap:wrap-reverse; border-bottom:1px solid var(--border); gap:10px 15px }
+.attr-toolbar .btn { margin-bottom:10px }
+.attr-toolbar .tabs { border:0; margin:0; align-self:flex-end; white-space:nowrap }
+.attr-info { margin:15px 0; color:var(--muted); font-size:13px; line-height:1.55 }
+.attr-definitions { border:1px solid var(--border); border-radius:10px }
+.attr-definition { display:flex; align-items:center; padding:14px; gap:12px }
+.attr-definition+.attr-definition,.attr-log details+details { border-top:1px solid #e8ebf1 }
+.attr-identity { flex:1; min-width:0 }
+.attr-identity small,.attr-type-fixed small,.attr-types small { display:block; font-weight:400; margin-top:2px }
+.attr-definition .row { gap:7px }
+.attr-symbol { flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:#edf2f8; color:#526683 }
+.attr-url { background:#eeefff; color:#504fda }
+.attr-single { background:#ebf7f2; color:#087153 }
+.attr-multi { background:#f3edff; color:#7649b0 }
+.attr-type-fixed { padding:12px 14px; border:1px solid var(--border); border-radius:9px; gap:12px }
+.attr-types { margin:0; padding:0; min-width:0; border:0 }
+.attr-types legend { padding:0; margin-bottom:8px; font-size:13px; font-weight:550 }
+.attr-types > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.attr-types label {
+  display:flex; gap:10px; align-items:center; border:1px solid var(--border); padding:10px 11px;
+  font-size:13px; font-weight:550; border-radius:9px; cursor:pointer; position:relative;
+}
+.attr-types label:hover { background:#f7f8fe }
+.attr-types input { position:absolute; opacity:0 }
+.attr-types label:has(:checked) { border-color:#7776ed; background:#f6f6ff; color:#4141bf }
+.attr-types label:has(:focus-visible) { outline:2px solid var(--accent); outline-offset:2px }
+.attr-types small { line-height:1.35 }
+.attr-hint { padding:12px 14px; background:#f3f5fc; color:#505d77; font-size:13px; border-radius:9px; line-height:1.55 }
+.attr-options { display:grid; gap:8px; min-width:0 }
+.attr-options .row { gap:2px }
+.attr-options .row small { white-space:nowrap; margin:0 8px }
+.attr-options .link { justify-self:start; padding:5px 0 }
+.attr-options .icon-btn { width:29px; height:30px }
+.attr-footer { display:flex; align-items:center; justify-content:flex-end; gap:9px; border-top:1px solid var(--border); padding-top:16px; margin-top:4px; flex-wrap:wrap }
+p + .attr-footer { margin-top:18px }
+.attr-target { display:grid; gap:3px; min-width:0; font-size:13px }
+.attr-target strong { color:var(--accent); margin-right:6px }
+.attr-target small { white-space:pre-wrap; overflow-wrap:anywhere }
+.attr-select .attr-target small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.attr-select { display:flex; flex-direction:column; gap:10px }
+.attr-select .split { flex-wrap:wrap }
+.attr-check { font-size:13px; cursor:pointer }
+.attr-picker { max-height:min(33vh,290px); overflow:auto; overscroll-behavior:contain; background:white; border:1px solid var(--border); border-radius:9px }
+.attr-picker .row,.attr-picker p { padding:10px 13px; gap:12px }
+.attr-picker .row+.row { border-top:1px solid #ebedf4 }
+.attr-picker label { cursor:pointer }
+.attr-picker label:hover { background:#f8f9fe }
+.attr-picker label:has(:checked) { background:#f4f5ff }
+.attr-preview { background:#f3f5fc; padding:12px 15px; border-radius:9px }
+.attr-preview small { display:block; margin-bottom:6px }
+.attr-manager strong + .attr-picker { margin-top:8px }
+.attr-log details { padding:14px 0 }
+.attr-log summary { cursor:pointer }
+.attr-log summary small { display:block; margin:4px 0 0 17px }
+.attr-log details > div { margin:12px 0 4px 17px }
+.attr-description p { color:#5a677e; margin-top:4px }
+@media(max-width:580px) {
+  .attr-definition { flex-wrap:wrap; padding:12px; gap:10px }
+  .attr-definition .row { width:100%; justify-content:flex-end }
+  .attr-types > div { grid-template-columns:minmax(0,1fr) }
+  .attr-toolbar .btn { margin:0 }
+  .heading .row:has(.manage-attributes) { gap:6px }
+  .heading .row:has(.manage-attributes) .btn { padding-inline:8px; font-size:12.5px; gap:5px }
+}

@@ -1,0 +1,5 @@
+* text=auto eol=lf
+demo.html linguist-generated
+client/app.js linguist-generated -diff
+client/app.css linguist-generated
+client/icons.mjs linguist-vendored

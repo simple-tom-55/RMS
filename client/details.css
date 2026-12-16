@@ -1,0 +1,55 @@
+.record{overflow-wrap:anywhere}
+.record h2{font-size:23px;line-height:1.28;letter-spacing:-.6px}
+.drawer .modal-head .mono{font-size:14px;color:var(--accent)}
+.drawer .modal-head svg:not(button svg){color:var(--accent)}
+.record-toolbar{gap:14px;margin:16px 0 20px}
+.record-toolbar .edit{margin-left:auto}
+.record-level{color:var(--accent);background:var(--tint);padding:4px 9px;border-radius:6px;font-size:12px;font-weight:550}
+.record p,.snapshot p,.diff{white-space:pre-wrap}
+.tabs{display:flex;gap:23px;overflow:auto;border-bottom:1px solid var(--border);margin:0 0 22px}
+.tabs button{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:550;color:var(--muted);padding:9px 0 12px;border-bottom:2px solid transparent}
+.tabs button[aria-current]{border-color:var(--accent);color:var(--accent)}
+.tabs button:hover{color:var(--accent)}
+.tabs b{background:#eef0f7;color:#68768c;font-size:11px;padding:0 5px;border-radius:5px}
+.stale{background:#f4edff;color:#7141aa;margin-bottom:17px}
+.record-details{gap:22px}
+.record h3,.diff strong{font-size:13px;letter-spacing:0}
+.record-details section>p{line-height:1.65;margin-top:7px;font-size:14px;color:#37455c}
+.record-details section>.statement{font-size:15px;color:#192337}
+.properties{display:grid;grid-template-columns:112px 1fr;align-items:center;gap:13px;padding:16px 0;font-size:13px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.properties>span:not(.owner){color:var(--muted)}
+.related>h3,.related>.split{margin-bottom:10px}
+.related>.split{flex-wrap:wrap}
+.related-statement{display:block;white-space:pre-wrap;margin-top:4px;line-height:1.5;color:var(--muted)}
+.record-row{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px;border:1px solid var(--border);border-radius:9px;margin:7px 0;font-size:13px}
+.record-row:hover{background:var(--bg)}
+.record-row>.mono{color:var(--accent);flex-shrink:0}
+.record-row>.badge{margin-left:auto}
+.record-row>svg{color:var(--muted)}
+.steps{margin:12px 0 0;padding-left:21px}
+.steps li{padding-left:5px}
+.steps li+li{margin-top:17px}
+.steps li::marker{font-weight:600;color:var(--accent)}
+.steps p{font-size:13px;margin-top:5px;color:#49576e}
+.steps strong{font-size:12px;color:var(--green);margin-right:5px}
+.revision,.run{padding:16px}
+.revision summary{cursor:pointer;font-weight:550;font-size:13px}
+.revision summary small,.run small{display:block;margin-top:5px;font-weight:400}
+.revision details{margin-top:14px}
+.snapshot{display:grid;gap:11px;margin:14px 0;padding:14px;overflow-wrap:anywhere;background:var(--bg);border-radius:9px;font-size:13px}
+.diff{margin-top:16px;font-size:13px}
+.diff>div{padding:10px 12px;border-radius:7px;margin-top:6px}
+.diff>div>span{display:block;font-size:11px;text-transform:uppercase;font-weight:600;opacity:.75}
+.removed{background:#fff0f0;color:#9e3b3b}
+.added{background:#eaf8f0;color:#176543}
+.discussion{display:flex;gap:10px;font-size:13px}
+.discussion small{margin-left:6px}
+.discussion p,.run p{margin-top:6px;line-height:1.6;font-size:14px}
+.composer{margin-top:4px;border-top:1px solid var(--border);padding-top:20px;display:grid;gap:10px}
+.composer .btn{justify-self:end}
+@media(max-width:520px){
+  .tabs{gap:17px}.tabs button{font-size:12px}
+  .record-row{gap:6px;flex-wrap:wrap}
+  .record-toolbar{gap:8px}
+  .discussion small{display:block;margin:2px 0}
+}

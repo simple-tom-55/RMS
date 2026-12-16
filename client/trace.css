@@ -1,0 +1,125 @@
+.hierarchy-note { color:#785014; padding:12px 15px; margin:0 0 16px; background:#fff5dc; border-radius:9px }
+.tier-tag {
+  display:inline-block; border-radius:5px; padding:3px 7px; font-size:12px;
+  font-weight:550; line-height:1.45; white-space:nowrap;
+}
+.tier-root { background:#ededff; color:#4545b6 }
+.tier-child { background:#eef3f9; color:#465975 }
+.trace-tools .search-field { min-width:0 }
+.trace-totals .coverage { flex:1.12 }
+.trace-totals .coverage:hover small { color:#5b687e }
+.trace-totals .metric:first-child { flex:1.03 }
+.trace-totals .metric,.trace-totals .coverage { padding-inline:clamp(10px,1.3vw,22px) }
+
+/* One row group per Level 1 requirement. Keep the heading and the parent
+   in sight while reading a long list of children. */
+.matrix-panel { container-type:inline-size; --head-top:64px }
+.trace-matrix {
+  width:100%; table-layout:fixed; border-spacing:0; text-align:left;
+  font-size:13px; color:#34435b;
+}
+.matrix-parent { width:34% }
+.matrix-tests { width:126px }
+.matrix-verification { width:132px }
+.trace-matrix th,.trace-matrix td {
+  vertical-align:top; padding:16px; font-weight:400; text-align:left; overflow-wrap:anywhere;
+}
+.trace-matrix thead th {
+  position:sticky; top:var(--head-top); z-index:2; background:#f7f8fc;
+  font-size:12.5px; font-weight:600; color:#536079; padding-block:0;
+  border-bottom:1px solid var(--border);
+}
+.trace-matrix thead th:first-child { border-radius:11px 0 0; background:#f2f3fc }
+.trace-matrix thead th:last-child { border-radius:0 11px 0 0 }
+.trace-matrix thead button { height:42px; display:flex; gap:5px; align-items:center }
+.trace-matrix thead button:hover,.trace-matrix th[aria-sort]:not([aria-sort=none]) { color:var(--accent) }
+.trace-matrix .matrix-root,.trace-matrix thead th:first-child { border-right:1px solid #dee2ef }
+.matrix-root { background:#f8f9ff }
+.trace-matrix tbody:last-child .matrix-root { border-bottom-left-radius:11px }
+.trace-matrix tbody + tbody tr:first-child > * { border-top:2px solid #dce1ee }
+.trace-matrix tr + tr td { border-top:1px solid #e8ebf2 }
+.trace-matrix tbody tr:hover td { background:#fafbfe }
+.trace-matrix tbody:last-child tr:last-child td:last-child { border-bottom-right-radius:11px }
+.parent-info { position:sticky; top:calc(var(--head-top) + 58px) }
+.parent-actions,.fold-parent,.matrix-heading,.matrix-result,.direct-tests {
+  display:flex; align-items:center; gap:8px;
+}
+.parent-actions { flex-wrap:wrap; justify-content:space-between; margin-bottom:13px }
+.fold-parent,.matrix-new { color:#5256b6; font-size:12px; font-weight:550; gap:4px; min-height:22px }
+.fold-parent { margin-left:-2px; color:#56657e }
+.fold-parent:disabled { opacity:1; cursor:default }
+.fold-parent:disabled svg { visibility:hidden }
+.fold-parent:hover:enabled,.matrix-name:hover { color:var(--accent) }
+.matrix-heading { align-items:baseline }
+.matrix-heading .comment-count { margin-left:auto; flex:none }
+.matrix-name {
+  display:block; text-align:left; color:#1f2941; font-size:14px;
+  font-weight:600; letter-spacing:-.08px; min-width:0; overflow-wrap:anywhere;
+}
+.matrix-name .item-id { display:inline-block; margin-right:10px; font-weight:600 }
+.matrix-record .req-wording { margin-top:6px }
+.matrix-meta { margin-top:10px; column-gap:15px }
+.matrix-meta .owner { min-width:0; max-width:100% }
+.direct-tests { flex-wrap:wrap; margin-top:16px; padding-top:12px; border-top:1px solid #e2e6f1 }
+.direct-tests > span:first-child { width:100%; font-size:12px; font-weight:550; color:#65718b }
+.trace-matrix .inline-ids { max-width:none; min-width:0; align-items:center }
+.trace-matrix .inline-ids button { white-space:normal; overflow-wrap:anywhere; max-width:100% }
+.matrix-result { min-height:23px }
+.matrix-result:hover { text-decoration:underline }
+.matrix-child > small { display:block; margin-bottom:7px }
+.trace-matrix .empty-group { vertical-align:middle; text-align:center; color:var(--muted); padding:22px }
+@container (max-width:1000px) {
+  .trace-matrix th,.trace-matrix td { padding-inline:12px }
+  .matrix-tests { width:110px }
+  .matrix-verification { width:118px }
+}
+@media (max-width:840px) { .matrix-panel { --head-top:54px } }
+@media (max-width:1170px) { .trace-totals .summary-glyph { display:none } }
+@media (max-width:940px) { .trace-totals .ring,.trace-tools .fold-all span { display:none } }
+@media (max-width:620px) {
+  .trace-tools .btn { padding-inline:8px }
+  .trace-tools .fold-all { width:36px }
+  .trace-totals .metric,.trace-totals .coverage { padding-inline:7px }
+  .table-tools.trace-tools:has(.text-toggle) .hide-narrow { display:none }
+}
+@media (max-width:540px) {
+  .trace-totals.summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .trace-totals.summary .metric:first-child { display:flex }
+  .trace-totals.summary .metric { padding-inline:3px; justify-content:center; text-align:center }
+  .trace-totals.summary .metric+.metric { border-left:1px solid var(--border) }
+  .trace-totals.summary .metric small { white-space:normal }
+  .trace-totals .coverage { display:none }
+}
+@media (max-width:360px) {
+  .trace-tools .btn { gap:4px; padding-inline:6px }
+  .trace-tools .text-toggle svg { display:none }
+}
+
+/* At smaller widths, keep each parent above its indented children. */
+@container (max-width:759px) {
+  .trace-matrix,.trace-matrix thead,.trace-matrix tbody { display:block }
+  .trace-matrix colgroup { display:none }
+  .trace-matrix thead {
+    position:sticky; top:var(--head-top); z-index:2;
+    background:#f7f8fc; border-radius:11px 11px 0 0;
+  }
+  .trace-matrix thead tr { display:flex; overflow:auto; border-bottom:1px solid var(--border) }
+  .trace-matrix thead tr th[class] {
+    flex:none; position:static; border:none; padding-inline:12px; background:transparent;
+  }
+  .trace-matrix tbody tr { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px }
+  .trace-matrix tbody tr + tr { border-top:1px solid #e8ebf2 }
+  .trace-matrix tbody tr .matrix-root { display:block; border-right:none; border-radius:0; width:100%; padding:15px }
+  .trace-matrix tbody tr td[class] { display:block; border:none; padding:0 }
+  .trace-matrix tbody tr { padding:14px 15px 14px 33px; box-shadow:inset 4px 0 #e9eafa }
+  .trace-matrix tbody tr:first-child { padding-top:0 }
+  .trace-matrix tbody tr:first-child .matrix-root {
+    width:calc(100% + 48px); flex:none; margin:0 -15px 3px -33px; border-bottom:1px solid #e4e7f4;
+  }
+  .trace-matrix td.matrix-child,.trace-matrix td.empty-group { flex:0 0 100% }
+  .trace-matrix .child-links { min-width:0 }
+  .direct-tests { margin-top:10px; padding-top:9px }
+  .direct-tests > span:first-child { width:auto }
+  .parent-info { position:static }
+  .parent-actions { margin-bottom:8px }
+}

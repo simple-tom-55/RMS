@@ -1,0 +1,58 @@
+.rms-settings { width: 100%; max-width: 1100px; container-type: inline-size; }
+.rms-settings-tabs {
+  display: flex; gap: 24px; margin: 18px 0 24px; box-shadow: inset 0 -1px var(--border);
+  overflow-x: auto; scrollbar-width: thin;
+}
+.rms-settings-tabs button {
+  display: flex; align-items: center; gap: 7px; border-bottom: 2px solid transparent;
+  padding: 11px 2px; color: var(--muted); font-size: 14px; font-weight: 500;
+}
+.rms-settings-tabs button:hover { color: var(--ink); }
+.rms-settings-tabs [aria-current] { color: var(--accent); border-color: currentColor; }
+.rms-settings-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 28%); gap: 20px; align-items: start; }
+.rms-settings-pad, .rms-directory > header { padding: 22px; }
+.rms-settings .panel { font-size: 13px; }
+.rms-settings p { line-height: 1.55; margin-top: 4px; }
+.rms-settings-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.rms-settings strong, .rms-person strong { font-weight: 600; color: var(--ink); font-size: 14px; }
+.rms-person { display: flex; align-items: center; gap: 11px; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.rms-person > :first-child { flex: none; }
+.rms-demo-tip { color: var(--muted); padding-top: 15px; border-top: 1px solid var(--border); }
+.rms-member-search { padding: 0 22px 16px; }
+.rms-member, .rms-backup-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center;
+  border-top: 1px solid var(--border); padding: 14px 22px;
+}
+.rms-member > div:last-child { min-width: 76px; text-align: right; }
+.rms-member-access { font-weight: 500; color: var(--muted); font-size: 13px; }
+.rms-account { max-width: 550px; }
+.rms-account > .rms-settings-bar { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.rms-schedule {
+  border-top: 1px solid var(--border); padding-top: 18px; display: grid;
+  grid-template-columns: 1fr 1fr auto; gap: 20px; align-items: start;
+}
+.rms-schedule button { align-self: center; }
+.rms-backup-row { color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rms-backup-row svg { flex-shrink: 0; color: var(--muted); }
+.rms-integration { display: flex; gap: 16px; border-top: 1px solid var(--border); padding: 22px; }
+.rms-integration p { max-width: 64ch; }
+.rms-integration code { color: var(--ink); white-space: nowrap; }
+.rms-service-icon {
+  display: grid; place-items: center; flex: 0 0 38px; height: 38px;
+  border-radius: 10px; color: var(--accent); background: var(--tint);
+}
+@container (max-width: 790px) {
+  .rms-settings-columns, .rms-schedule { grid-template-columns: 1fr; }
+  .rms-schedule button { justify-self: start; }
+}
+@container (max-width: 560px) {
+  .rms-settings-tabs { gap: 16px; }
+  .rms-settings-tabs svg { display: none; }
+  .rms-settings-pad, .rms-directory > header, .rms-member, .rms-backup-row, .rms-integration { padding: 16px; }
+  .rms-member-search { padding-inline: 16px; }
+  .rms-member, .rms-backup-row { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; }
+  .rms-backup-row > :first-child { grid-column: 1 / -1; }
+  .rms-member > div:last-child { grid-column: 2; grid-row: 1 / 3; }
+  .rms-member-access { font-size: 12px; }
+  .rms-member .rms-member-access { grid-column: 1; padding-left: 45px; }
+}
