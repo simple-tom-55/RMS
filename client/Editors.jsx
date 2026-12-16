@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Field, I, Modal, useApp } from './ui.jsx'
-import { AttributeFields, cleanAttributeValue } from './AttributeValues.jsx'
+import { AttributeDetails, AttributeFields, cleanAttributeValue } from './AttributeValues.jsx'
+import { definitionsFor } from '../shared/attributes.mjs'
 import { testStatus } from '../shared/domain.mjs'
 
 const kinds = {
@@ -16,7 +17,8 @@ const emptyStep = () => ({ action: '', expected: '' })
 function initialData({ kind, item, parentId, requirementId, level }) {
   if (kind === 'project') return { name: '', prefix: '', description: '' }
   if (kind === 'baseline') return { name: '', description: '' }
-  if (kind === 'run') return { result: '', notes: '' }
+  // Evidence belongs to this result alone. Never prefill a prior run's link.
+  if (kind === 'run') return { result: '', notes: '', attributes: {} }
 
   const defaults = { title: '', ownerId: '' }
   if (kind === 'requirement') {
@@ -34,36 +36,36 @@ function initialData({ kind, item, parentId, requirementId, level }) {
   // disagree later. Keep the selected parent when toggling between the levels.
   if (kind === 'requirement') {
     defaults.level = (defaults.parentId || (!item && level === 2)) ? 2 : 1
-    // Only send changes. Hidden or archived attributes retain their saved values.
-    defaults.attributes = {}
   }
+  // Only send changes. Hidden or archived attributes retain their saved values.
+  defaults.attributes = {}
   return defaults
 }
 
 function actionFor({ kind, item }, data, projectId, requirements) {
   if (kind === 'project') return { type: 'createProject', data }
   if (kind === 'baseline') return { type: 'baseline', projectId, ...data }
+  const { level, attributes, ...fields } = data
+  if (Object.keys(attributes).length) {
+    fields.attributes = Object.fromEntries(Object.entries(attributes).map(([id, value]) =>
+      [id, cleanAttributeValue(value)]))
+  }
   if (kind === 'run') {
     const linked = requirements.filter(req => item.requirementIds.includes(req.id))
     return {
       type: 'run', testId: item.id, testRevision: item.revision,
       requirementRevisions: Object.fromEntries(linked.map(req => [req.id, req.revision])),
-      ...data,
+      ...fields,
     }
   }
   if (kind === 'requirement') {
-    const { level, attributes, ...fields } = data
     if (level === 2 && !fields.parentId) throw Error('Choose a Level 1 parent for this requirement.')
-    data = { ...fields, parentId: level === 1 ? '' : fields.parentId }
-    if (Object.keys(attributes).length) {
-      data.attributes = Object.fromEntries(Object.entries(attributes).map(([id, value]) =>
-        [id, cleanAttributeValue(value)]))
-    }
+    fields.parentId = level === 1 ? '' : fields.parentId
   }
   const suffix = kind === 'requirement' ? 'Requirement' : 'Test'
   return item
-    ? { type: 'update' + suffix, id: item.id, revision: item.revision, data }
-    : { type: 'create' + suffix, projectId, data }
+    ? { type: 'update' + suffix, id: item.id, revision: item.revision, data: fields }
+    : { type: 'create' + suffix, projectId, data: fields }
 }
 
 export function Editors({ editor, onClose, onSaved }) {
@@ -124,13 +126,12 @@ export function Editors({ editor, onClose, onSaved }) {
       <fieldset disabled={saving} className="stack">
         {(kind === 'project' || kind === 'baseline') &&
           <ProjectFields {...props} baseline={kind === 'baseline'} project={snapshot.project} state={snapshot.state} />}
-        {kind === 'requirement' && <>
-          <RequirementFields {...props} />
-          <AttributeFields definitions={snapshot.project.attributes} item={item}
-            edits={data.attributes} onChange={edits => change('attributes', edits)} />
-        </>}
+        {kind === 'requirement' && <RequirementFields {...props} />}
         {kind === 'test' && <TestFields {...props} />}
-        {kind === 'run' && <RunFields {...props} />}
+        {kind === 'run' && <RunFields {...props} project={snapshot.project} />}
+        {data.attributes && <AttributeFields scope={kind} definitions={definitionsFor(snapshot.project, kind)}
+          item={kind === 'run' ? undefined : item} edits={data.attributes}
+          onChange={edits => change('attributes', edits)} />}
         {affectedCount > 0 && <p className="rms-editor-note">
           Saving a new revision will mark {affectedCount} test {affectedCount === 1 ? 'result' : 'results'} as stale until retested.
         </p>}
@@ -335,7 +336,7 @@ function Links({ requirements, ids, update }) {
   </section>
 }
 
-function RunFields({ item, data, change, field, requirements }) {
+function RunFields({ item, data, change, field, requirements, project }) {
   const linked = requirements.filter(req => item.requirementIds.includes(req.id))
   return <>
     <section className="rms-editor-run">
@@ -347,6 +348,7 @@ function RunFields({ item, data, change, field, requirements }) {
       {linked.length > 0 && <div className="small muted">
         Linked revisions · {linked.map(req => req.id + ' v' + req.revision).join(', ')}
       </div>}
+      <AttributeDetails item={item} definitions={definitionsFor(project, 'test')} heading="Test case attributes" />
     </section>
     <fieldset className="rms-editor-result">
       <legend>Result</legend>
@@ -360,7 +362,7 @@ function RunFields({ item, data, change, field, requirements }) {
       </div>
     </fieldset>
     <Field label="Notes">
-      <textarea rows={3} maxLength={10000} {...field('notes')} placeholder="Observations, build number or evidence reference (optional)" />
+      <textarea rows={3} maxLength={10000} {...field('notes')} placeholder="Observations or deviations from the expected result (optional)" />
     </Field>
   </>
 }

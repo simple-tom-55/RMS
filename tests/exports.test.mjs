@@ -99,9 +99,9 @@ const grouped = [
   { type: 'run', testId: 'DM-T002', testRevision: 1, requirementRevisions: {'DM-004':1}, result: 'Passed' },
 ].reduce((workspace, action) => applyAction(workspace, action, users[0], users, now), state);
 
-async function matrix(workspace) {
+async function matrix(workspace, index = 2) {
   const {blob} = exportFile('xlsx', workspace, 'DM', users, now);
-  const xml = parts(Buffer.from(await blob.arrayBuffer())).get('xl/worksheets/sheet2.xml');
+  const xml = parts(Buffer.from(await blob.arrayBuffer())).get('xl/worksheets/sheet' + index + '.xml');
   return Array.from(xml.matchAll(/<row [^>]+>(.*?)<\/row>/gs), row =>
     Array.from(row[1].matchAll(/<(?:t [^>]+|v)>(.*?)<\/(?:t|v)>/gs), cell => cell[1]));
 }
@@ -129,7 +129,7 @@ test('older nested requirements retain original direct parents and evidence', as
     ['DM-001','DM-004','DM-T002','Legacy descendant','DM-002']);
 });
 
-function printedRequirements(t, workspace) {
+function printedArticles(t, workspace) {
   function element(tag) {
     return {
       tag, children: [], classList: {add(){}, remove(){}},
@@ -145,8 +145,12 @@ function printedRequirements(t, workspace) {
     t.after(()=>{if(prior)Object.defineProperty(globalThis,key,prior);else delete globalThis[key];});
   }
   exportData('pdf',workspace,'DM',users);
-  return body.children[0].children.filter(node=>node.tag==='article' && node.className);
+  return body.children[0].children.filter(node=>node.tag==='article');
 }
+
+const printedRequirements = (t, workspace) => printedArticles(t, workspace).filter(node=>node.className);
+const detail = (record, label) => record.children.find(node =>
+  node.className === 'rms-detail' && node.children[0].textContent.trim() === label)?.children[1];
 
 test('print report places siblings below their parent and retains the parent reference', t => {
   const reqs=printedRequirements(t,grouped);
@@ -218,8 +222,6 @@ test('custom columns preserve labels, old choices, lists, URLs, archived values 
 test('print shows populated attributes, bullets and original labels for a baseline', t => {
   const workspace = attributedProject();
   const [parent, child] = printedRequirements(t, workspace);
-  const detail = (record, label) => record.children.find(node =>
-    node.className === 'rms-detail' && node.children[0].textContent.trim() === label)?.children[1];
   assert.equal(detail(parent, 'SharePoint memo'), reference);
   assert.equal(detail(parent, 'Teams'), '\n• Quality\n• Systems');
   assert.equal(detail(parent, 'Supporting documents'), '\n• Memo "A"\n• <Report>');
@@ -233,6 +235,85 @@ test('print shows populated attributes, bullets and original labels for a baseli
   });
   assert.equal(detail(frozen, 'Test method'), 'Inspection');
   assert.equal(detail(frozen, 'Notes'), '=1+3');
+});
+
+const evidenceUri = 's3://demo-logs/atlas/62/';
+function evidenceProject() {
+  let s = state;
+  function save(action) { s = applyAction(s, action, users[0], users, now); }
+  function field(scope, id, data) { save({type:'saveAttribute', projectId:'DM', scope, id, data}); }
+  // Identical names are allowed across scopes. Match by permanent field ID.
+  for (const scope of ['test','run']) {
+    field(scope, undefined, {kind:'single', name:'Rig', options:[{label:'Bench A'},{label:'Bench B'}]});
+  }
+  save({type:'updateTest', id:'DM-T001', revision:1, data:{
+    ...s.tests[0], attributes:{'DM-TA001':reference, 'DM-TA002':'suite/reading', 'DM-TA003':'o1'}
+  }});
+  const run = {type:'run', testId:'DM-T001', testRevision:2, requirementRevisions:{'DM-001':2}};
+  save({...run, result:'Failed', attributes:{'DM-RA001':evidenceUri, 'DM-RA002':'job-62', 'DM-RA003':'o2'}});
+  save({type:'baseline', projectId:'DM', name:'First test with evidence'});
+  field('test','DM-TA003',{name:'Stand', options:[{id:'o1',label:'Station 1'}, {id:'o2',label:'Station 2'}]});
+  field('run','DM-RA003',{options:[{id:'o1',label:'Station 1'}, {id:'o2',label:'Station 2'}]});
+  field('run','DM-RA001',{name:'Artifact'});
+  save({...run, result:'Passed', attributes:{'DM-RA001':reference, 'DM-RA002':'=job63', 'DM-RA003':'o1'}});
+  field('run','DM-RA001',{archived:true});
+  return s;
+}
+
+test('test cases, runs and history export independent fields at the correct revision',async()=>{
+  const s=evidenceProject();
+  const [tests,record]=await matrix(s,3);
+  assert.deepEqual(tests.slice(-3),['Attribute · Procedure link','Attribute · Automation ID','Attribute · Stand']);
+  assert.deepEqual(record.slice(-3),[reference.replace('&','&amp;'),'suite/reading','Station 1']);
+  const [head,initial,failed,passed]=await matrix(s,5);
+  assert.deepEqual(head.slice(8,12),['Evidence status','Archived attribute · Artifact','Attribute · Execution ID','Attribute · Rig']);
+  assert.deepEqual(initial.slice(8),['Superseded','','','','']);
+  assert.deepEqual(failed.slice(0,5),['run-2','DM-T001','2','Failed','DM-001 v2']);
+  assert.deepEqual(failed.slice(8),['Superseded',evidenceUri,'job-62','Bench B','Artifact ← Evidence link']);
+  assert.deepEqual(passed.slice(8),['Current',reference.replace('&','&amp;'),'=job63','Station 1','']);
+  assert.equal((await matrix(s))[1][9],passed[0]);
+  const [labels,...history]=await matrix(s,7);
+  const revision=history.find(row=>row[0]==='DM-T001'&&row[1]==='2');
+  assert.equal(revision[labels.indexOf('Test case · Stand')],'Rig · Bench A');
+  assert.equal(revision[labels.indexOf('Result field · Rig')],'');
+  assert.ok(history.some(row=>row[0]==='DM'&&row.includes('Rig · single\nBench A\nBench B')));
+  const archive=parts(Buffer.from(await exportFile('xlsx',s,'DM',users,now).blob.arrayBuffer()));
+  assert.equal([...archive.keys()].filter(k=>k.startsWith('xl/worksheets/')).length,8);
+  assert.match(archive.get('xl/worksheets/sheet5.xml'),/t="inlineStr"><is><t xml:space="preserve">=job63<\/t>/);
+  for(const xml of archive.values()) assert.doesNotMatch(xml,/<f>|TargetMode="External"/);
+  const csv=workspace=>exportFile('csv',workspace,'DM',users,now).blob.text();
+  assert.equal(await csv(s),(await csv(state)).replace('"Stale"','"Passed"'));
+  assert.deepEqual(JSON.parse(await exportFile('json',s,'DM',users,now).blob.text()).state,s);
+  const old=structuredClone(state);
+  delete old.projects[0].runAttributes;
+  delete old.projects[0].testAttributes;
+  delete old.runs[0].attributes;
+  delete old.runs[0].attributeDefinitions;
+  assert.equal((await matrix(old,5))[1][8],'Stale');
+});
+
+test('print identifies current or stale evidence and preserves baseline procedure and run labels',t=>{
+  const s=evidenceProject();
+  const article=workspace=>printedArticles(t,workspace).find(a=>a.children[1].textContent==='Output test');
+  const current=article(s);
+  assert.equal(detail(current,'Procedure link'),reference);
+  assert.equal(detail(current,'Stand'),'Station 1');
+  assert.equal(detail(current,'Artifact'),reference);
+  assert.equal(detail(current,'Evidence link'),undefined);
+  assert.equal(detail(current,'Execution ID'),'=job63');
+  assert.equal(detail(current,'Requirements tested'),'DM-001 v2');
+  assert.match(detail(current,'Last run'),/run-3.*Passed.*Test v2/);
+  const baseline=s.baselines.at(-1);
+  const frozen=article({...s,...baseline,projects:[{...s.projects[0],testAttributes:baseline.testAttributeDefinitions,
+    runAttributes:baseline.runAttributeDefinitions}]});
+  const rigs=frozen.children.filter(n=>n.className==='rms-detail'&&n.children[0].textContent.trim()==='Rig');
+  assert.deepEqual(rigs.map(n=>n.children[1]),['Bench A','Bench B']);
+  assert.equal(detail(frozen,'Evidence link'),evidenceUri);
+  assert.equal(detail(frozen,'Execution ID'),'job-62');
+  assert.equal(detail(frozen,'Artifact'),undefined);
+  assert.match(detail(frozen,'Last run'),/run-2.*Failed.*Test v2/);
+  assert.match(detail(article(state),'Last run (stale)'),/Passed.*Test v1/);
+  assert.equal(detail(article(state),'Requirements tested'),'DM-001 v1');
 });
 
 test('wrong scope and unknown formats fail explicitly', () => {

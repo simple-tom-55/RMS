@@ -5,9 +5,10 @@ import {TraceMatrix, TraceSummary} from './TraceMatrix.jsx';
 import {traceRows} from './traceView.mjs';
 import {AttributeManager} from './AttributeManager.jsx';
 import {AttributeValue} from './AttributeValues.jsx';
-import {activeAttributes, attributeSearch, definitionChanges, matchesField, reconcileView} from './attributeView.mjs';
+import {activeAttributes, attributeSearch, definitionChanges, displayField, isAttributeId,
+  isRunField, matchesField, reconcileView, resultSearch, valueFor} from './attributeView.mjs';
 import {attributeText} from '../shared/attributes.mjs';
-import {Snapshot} from './Details.jsx';
+import {Snapshot, RunEvidence} from './Details.jsx';
 import {exportData} from './exports.mjs';
 
 function useProject() {
@@ -16,12 +17,17 @@ function useProject() {
     const inProject=x=>x.projectId===project.id;
     const links=new Map(), counts=new Map();
     state.comments.forEach(c=>counts.set(c.itemId,1+(counts.get(c.itemId)||0)));
+    const latest=new Map(state.runs.map(run=>[run.testId,run]));
+    const testDefs=activeAttributes(project,'test');
     const tests=state.tests.filter(inProject).map(t=>{
       for(const id of t.requirementIds) {
         if(!links.has(id))links.set(id,[]);
         links.get(id).push(t.id);
       }
-      return {...t,verification:testStatus(state,t),linked:t.requirementIds,comments:counts.get(t.id)||0};
+      const latestRun=latest.get(t.id);
+      const searchable=[attributeSearch(t,testDefs),resultSearch(latestRun,project)].join('\n');
+      return {...t,latestRun,attributeSearch:searchable,verification:testStatus(state,t),
+        linked:t.requirementIds,comments:counts.get(t.id)||0};
     });
     const requirements=state.requirements.filter(inProject);
     const definitions=activeAttributes(project);
@@ -49,7 +55,11 @@ const defaultVisible={
 // Existing project preferences still win, including an intentionally empty set.
 function initialColumns(mode,fields,projectId) {
   const normal=defaultVisible[mode];
-  if(!__DEMO__||projectId!=='ATL'||mode==='tests') return normal;
+  if(mode==='tests') {
+    const evidence=projectId+'-RA001';
+    return Object.hasOwn(fields,evidence)?['verification',evidence,'linked','ownerId']:normal;
+  }
+  if(!__DEMO__||projectId!=='ATL') return normal;
   const exampleFields=['ATL-A001','ATL-A003'].filter(id=>Object.hasOwn(fields,id));
   if(!exampleFields.length) return normal;
   const base=mode==='trace'?normal:['level','statement','status','verification'];
@@ -63,7 +73,7 @@ function useColumns(mode,fields,projectId) {
   const [columns,setColumns]=useState(()=>{
     try {
       const saved=JSON.parse(window.localStorage.getItem(storageKey)??window.localStorage.getItem(previousKey));
-      if(Array.isArray(saved)&&saved.every(key=>typeof key==='string'&&(Object.hasOwn(fields,key)||key.startsWith(projectId+'-A'))))
+      if(Array.isArray(saved)&&saved.every(key=>typeof key==='string'&&(Object.hasOwn(fields,key)||(key.startsWith(projectId+'-')&&isAttributeId(key)))))
         return saved.filter(key=>Object.hasOwn(fields,key));
     } catch { /* Storage may be unavailable in an offline file or private tab. */ }
     return initialColumns(mode,fields,projectId);
@@ -108,7 +118,7 @@ function Wording({record}) {
 function Cell({item:x,field,definition}) {
   const {openItem}=useApp();
   if(definition) return <div className="attr-cell" onClick={e=>e.stopPropagation()}>
-    <AttributeValue definition={definition} value={x.attributes?.[field]}/>
+    <AttributeValue definition={displayField(x,definition)} value={valueFor(x,field)}/>
   </div>;
   switch(field){
     case 'statement': return <Wording record={x}/>;
@@ -135,13 +145,15 @@ export function Register({openAttributes=false}={}) {
   const isTest=page==='tests',trace=page==='trace',mode=isTest||trace?page:'requirements';
   const title={requirements:'Requirements',tests:'Test cases',trace:'Traceability',mine:'Assigned to me',review:'In review',gap:'Missing tests'}[page];
   const items=isTest?tests:page==='mine'?reqs.filter(r=>r.ownerId===user.id):page==='review'?reqs.filter(r=>r.status==='In review'):page==='gap'?reqs.filter(r=>!r.linked.length):reqs;
-  const defs=isTest?[]:activeAttributes(project);
+  const caseFields=activeAttributes(project,isTest?'test':'requirement');
+  const resultFields=isTest?activeAttributes(project,'run'):[];
+  const defs=[...caseFields,...resultFields];
   const byId=new Map(defs.map(def=>[def.id,def]));
-  const custom=Object.fromEntries(defs.map(def=>[def.id,def.name]));
+  const custom=Object.fromEntries(defs.map(def=>[def.id,(isRunField(def.id)?'Latest · ':'')+def.name]));
   const standard=isTest?testFields:trace?traceFields:reqFields;
   // Put custom columns beside the wording so they are visible before secondary metadata.
   const {level,statement,...other}=standard;
-  const fields={...(level?{level}:{}),...(statement?{statement}:{}),...custom,...other};
+  const fields=isTest?{verification:testFields.verification,...custom,...standard}:{...(level?{level}:{}),...(statement?{statement}:{}),...custom,...other};
   const [columns,show]=useColumns(mode,fields,project.id);
   const [manager,manage]=useState(openAttributes);
   const [q,setQuery]=useState(''), [requestedFilters,setFilters]=useState({});
@@ -167,7 +179,7 @@ export function Register({openAttributes=false}={}) {
     show(columns.includes(key)?columns.filter(k=>k!==key):[...columns,key]);
   }
   const owners=useMemo(()=>Object.fromEntries(users.map(u=>[u.id,u.name])),[users]);
-  const labels={...reqFields,...custom,scope:'Filter level',structure:'Children'};
+  const labels={...reqFields,...(isTest?testFields:{}),...custom,scope:'Filter level',structure:'Children'};
   const legacy=reqs.some(r=>r.level==='Review hierarchy');
   const descriptions={parents:'Level 1',children:legacy?'Descendants':'Level 2',empty:'None',populated:'One or more'};
   function label(key,v) {
@@ -191,7 +203,7 @@ export function Register({openAttributes=false}={}) {
       x.parentId,x.attributeSearch,label('ownerId',x.ownerId)].some(s=>s?.toLowerCase().includes(query));
   }
   function value(x) {
-    if(byId.has(order)) return attributeText(byId.get(order),x.attributes?.[order]);
+    if(byId.has(order)) return attributeText(displayField(x,byId.get(order)),valueFor(x,order));
     if(order==='priority')return ['High','Medium','Low'].indexOf(x.priority);
     if(order==='linked')return x.linked.length;
     return label(order,x[order]);
@@ -219,13 +231,13 @@ export function Register({openAttributes=false}={}) {
     }
   }
   return <>
-    {manager&&<AttributeManager close={()=>manage(false)} onSaved={savedAttribute}/>}
+    {manager&&<AttributeManager initialScope={isTest?'test':'requirement'} close={()=>manage(false)} onSaved={savedAttribute}/>}
     <Heading name={title} count={mode!==page?items.length:null}>
-      {mode==='requirements'&&<button className="btn manage-attributes" onClick={()=>manage(true)}><I name="Tag"/>Attributes</button>}
+      {!trace&&<button className="btn manage-attributes" onClick={()=>manage(true)}><I name="Tag"/>Attributes</button>}
       <ExportButton/><NewButton kind={isTest?'test':'requirement'} label={isTest?'New test case':'New requirement'}/></Heading>
     {trace?<TraceSummary legacy={legacy} items={items} filters={filters} change={clear}/>:mode===page&&<Metrics items={items} mode={mode} filter={filters} change={clear}/>}
     <div className={trace?"table-tools trace-tools":"table-tools"}>
-      <label className="search-field"><I name="Search" size={16}/><input type="search" value={q} onChange={e=>search(e.target.value)} aria-label={'Search '+mode} placeholder={trace?'Search requirements and links…':'Search '+(isTest?'test cases':'requirements')+'…'}/></label>
+      <label className="search-field"><I name="Search" size={16}/><input type="search" value={q} onChange={e=>search(e.target.value)} aria-label={'Search '+mode} placeholder={trace?'Search requirements and links…':isTest?'Search tests and latest results…':'Search requirements…'}/></label>
       <div className="row">
         {trace&&<button className="btn fold-all" aria-label={allFolded?'Expand all parents':'Collapse all parents'} title={allFolded?'Expand all parents':'Collapse all parents'}
           disabled={!expandable.length} onClick={()=>fold(allFolded?new Set():new Set(expandable))}>
@@ -239,7 +251,7 @@ export function Register({openAttributes=false}={}) {
           <div className="filter-menu">
             {trace&&<label>Filter level<select value={filters.scope||'children'} onChange={e=>set({...filters,scope:e.target.value,structure:e.target.value==='children'&&filters.structure==='empty'?'':filters.structure})}>
               <option value="children">{descriptions.children}</option><option value="parents">Level 1</option></select></label>}
-            {Object.keys(options).filter(key=>!isTest||['ownerId','verification'].includes(key)).map(key=>
+            {Object.keys(options).filter(key=>!isTest||byId.has(key)||['ownerId','verification'].includes(key)).map(key=>
             <label className={byId.has(key)?'attr-filter':''} key={key}><span>{labels[key]}</span><select value={filters[key]||''} onChange={e=>{
               const next={...filters,[key]:e.target.value};
               if(trace&&next.scope!=='parents'&&next.structure==='empty'&&next[key]){
@@ -257,13 +269,13 @@ export function Register({openAttributes=false}={}) {
           {Object.entries(standard).map(([key,name])=><label className="option" key={key}>
             <input type="checkbox" checked={columns.includes(key)} onChange={()=>toggle(key)}/>{name}
           </label>)}
-          {!isTest&&<>
-            <hr/><div className="eyebrow">Attributes</div>
-            {defs.map(d=><label className="option attr-column" key={d.id}>
-              <input type="checkbox" checked={columns.includes(d.id)} onChange={()=>toggle(d.id)}/>{d.name}
-            </label>)}
-            <button data-close className="option attr-config" onClick={()=>manage(true)}><I name="SlidersHorizontal" size={14}/>{canEdit?'Manage attributes':'View attributes'}</button>
-          </>}
+          {[[isTest?'Test case attributes':'Attributes',caseFields],['Latest result',resultFields]].map(([name,group])=>
+            group.length>0&&<div key={name}><hr/><div className="eyebrow">{name}</div>
+              {group.map(d=><label className="option attr-column" key={d.id}>
+                <input type="checkbox" checked={columns.includes(d.id)} onChange={()=>toggle(d.id)}/>{d.name}
+              </label>)}
+            </div>)}
+          <button data-close className="option attr-config" onClick={()=>manage(true)}><I name="SlidersHorizontal" size={14}/>{canEdit?'Manage attributes':'View attributes'}</button>
           <hr/><button className="option" data-close onClick={()=>{show(initialColumns(mode,fields,project.id));sort(['id',true]);}}><I name="RotateCcw" size={14}/>Reset columns</button>
         </Popover>
       </div>
@@ -295,14 +307,19 @@ function Timeline({limit}) {
   const current=[...state.requirements,...state.tests].filter(i=>i.projectId===project.id);
   const ids=new Set(current.map(i=>i.id));
   const events=[
-    ...definitionChanges(state,project).map(c=>({...c,itemId:c.definition.name,what:c.action+' attribute',note:project.name+' · Attribute history',attribute:true})),
+    ...['requirement','test','run'].flatMap(scope=>definitionChanges(state,project,scope).map(c=>({
+      ...c,itemId:c.definition.name,what:c.action+' '+({requirement:'requirement',test:'test case',run:'result'})[scope]+' attribute',
+      note:project.name+' · Attribute history',attribute:scope==='requirement'?'requirements':'tests',
+    }))),
+    ...state.history.filter(h=>h.snapshot.runIds&&h.snapshot.projectId===project.id).map(h=>({...h,
+      what:h.revision===1?'created report':'revised report',report:true,note:h.snapshot.title+' · v'+h.revision})),
     ...state.history.filter(h=>ids.has(h.itemId)).map(h=>({...h,what:h.revision===1?'created':'revised',tab:'history',note:h.snapshot.title+' · v'+h.revision})),
     ...state.comments.filter(c=>ids.has(c.itemId)).map(c=>({...c,what:'commented on',tab:'comments',note:c.text})),
     ...state.runs.filter(r=>ids.has(r.testId)).map(r=>({...r,itemId:r.testId,what:'recorded '+r.result+' for',tab:'runs',note:r.notes})),
     ...state.baselines.filter(b=>b.projectId===project.id).map(b=>({...b,authorId:b.createdBy,what:'captured baseline',itemId:b.name,note:b.description})),
     {createdAt:project.createdAt, authorId:project.createdBy, what:'created project', itemId:project.name,note:project.description},
   ].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,limit);
-  return <div className="timeline">{events.map((e,i)=><button key={i} className="event" onClick={()=>e.tab?openItem(e.itemId,e.tab):go(e.attribute?'requirements':e.id?'baselines':'overview')}>
+  return <div className="timeline">{events.map((e,i)=><button key={i} className="event" onClick={()=>e.report?go('reports',{reportId:e.itemId,revision:e.revision}):e.tab?openItem(e.itemId,e.tab):go(e.attribute||(e.id?'baselines':'overview'))}>
     <Avatar user={userById[e.authorId]} size={30}/><span><strong>{userById[e.authorId]?.name}</strong> {e.what} <b>{e.itemId}</b>
       {e.note&&<small className="ell">{e.note}</small>}</span><time title={dateTime(e.createdAt)}>{limit?shortDate(e.createdAt):dateTime(e.createdAt)}</time>
   </button>)}</div>;
@@ -349,7 +366,8 @@ export function Baselines() {
   const {users,project,toast}=useApp();
   function printBaseline() {
     const snapshot={
-      ...selected, projects:[{...project,attributes:selected.attributeDefinitions||[],name:project.name+' · '+selected.name,
+      ...selected, projects:[{...project,attributes:selected.attributeDefinitions||[],
+        testAttributes:selected.testAttributeDefinitions||[],runAttributes:selected.runAttributeDefinitions||[],name:project.name+' · '+selected.name,
         description:'Captured '+dateTime(selected.createdAt)+' · '+selected.description}],
       comments:[],history:[],baselines:[selected],
     };
@@ -364,7 +382,9 @@ export function Baselines() {
   const frozen=selected?[...selected.requirements,...selected.tests]:[];
   const items=[...reqs,...tests].map(item=>{
     const before=frozen.find(r=>r.id===item.id);
-    return {item,before,status:!before?'Added':before.revision===item.revision?'Unchanged':'Changed'};
+    const oldRun=item.steps&&selected?.runs.find(run=>run.testId===item.id);
+    const changed=before&&(before.revision!==item.revision||oldRun?.id!==item.latestRun?.id);
+    return {item,before,oldRun,status:!before?'Added':changed?'Changed':'Unchanged'};
   });
   return <>
     <Heading name="Baselines"><NewButton kind="baseline" label="New baseline"/></Heading>
@@ -379,12 +399,19 @@ export function Baselines() {
       <div className="stack"><div className="split wrap"><Owner id={selected.createdBy}/>
         <button className="btn sm" onClick={printBaseline}><I name="FileText"/>Print baseline / PDF</button></div><p>{selected.description}</p>
         <strong>{items.filter(i=>i.status==='Changed').length} changed · {items.filter(i=>i.status==='Added').length} added since capture</strong>
-        <div>{items.map(({item,before,status})=><button className="baseline-item" key={item.id} onClick={()=>view({before,item})}><span className="mono">{item.id}</span><span className="ell">{before?.title||item.title}</span><small>{status}</small><span>{before?'v'+before.revision+' → ':''}v{item.revision}</span></button>)}</div>
+        <div>{items.map(({item,before,oldRun,status})=><button className="baseline-item" key={item.id} onClick={()=>view({before,item,oldRun})}><span className="mono">{item.id}</span><span className="ell">{before?.title||item.title}</span><small>{status}</small><span>{before?'v'+before.revision+' → ':''}v{item.revision}</span></button>)}</div>
       </div></Modal>}
     {version&&<Modal title={version.item.id} onClose={()=>view(null)} width={720}>
-      {version.before&&<><h3>At capture · v{version.before.revision}</h3><Snapshot item={version.before} attributeDefinitions={selected.attributeDefinitions||[]}/>
-        {version.before.steps&&<p>Result at capture · {testStatus(selected,version.before)}</p>}<hr/></>}
+      {version.before&&<><h3>At capture · v{version.before.revision}</h3><Snapshot item={version.before} attributeDefinitions={(version.before.steps?selected.testAttributeDefinitions:selected.attributeDefinitions)||[]}/>
+        {version.before.steps&&<>
+          <p>Result at capture · {testStatus(selected,version.before)}</p>
+          <RunEvidence run={version.oldRun} definitions={selected.runAttributeDefinitions}/>
+        </>}<hr/></>}
       <h3>Current · v{version.item.revision}</h3><Snapshot item={version.item}/>
+      {version.item.steps&&<>
+        <p>Latest result · {version.item.verification}</p>
+        <RunEvidence run={version.item.latestRun}/>
+      </>}
     </Modal>}
   </>;
 }

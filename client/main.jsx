@@ -6,17 +6,18 @@ import { Settings } from './Settings.jsx';
 import { Editors } from './Editors.jsx';
 import { Register, Overview, Baselines, Activity } from './Workspace.jsx';
 import { Details } from './Details.jsx';
-import { activeAttributes, attributeSearch } from './attributeView.mjs';
+import { searchWorkspace } from './attributeView.mjs';
+import { Reports } from './Reports.jsx';
 import { exportData } from './exports.mjs';
 
 const sections = [
   ['overview','LayoutDashboard','Overview'],['requirements','NotebookText','Requirements'],
   ['trace','Workflow','Traceability'],['tests','FlaskConical','Test cases'],
-  ['baselines','Layers','Baselines'],['activity','History','Activity'],
+  ['reports','FileCheck2','Test reports'],['baselines','Layers','Baselines'],['activity','History','Activity'],
 ];
 const views=[['mine','UserRound','Assigned to me'],['review','Clock3','In review'],['gap','Link2Off','Missing tests']];
 const labels=Object.fromEntries([...sections,...views,['settings','','Settings']].map(([id,,title])=>[id,title]));
-const pages={overview:Overview, activity:Activity, baselines:Baselines, settings:Settings};
+const pages={overview:Overview,reports:Reports, activity:Activity, baselines:Baselines, settings:Settings};
 const demo=__DEMO__;
 
 function Login({onSuccess}) {
@@ -78,16 +79,13 @@ function Sidebar({onLogout}) {
 function Search({close}) {
   const [q,setQ]=useState('');
   const {state,openItem}=useApp();
-  const fields=new Map(state.projects.map(project=>[project.id,activeAttributes(project)]));
-  const query=q.toLowerCase().trim();
-  const matches=[...state.requirements,...state.tests].filter(x=>!query||[x.id,x.title,x.statement,x.rationale,
-    x.preconditions,attributeSearch(x,fields.get(x.projectId))].join(' ').toLowerCase().includes(query)).slice(0,40);
-  function open(item){if(item){close();openItem(item.id);}}
+  const matches=searchWorkspace(state,q);
+  function open(item){if(item){close();openItem(item.id,item.matchedRun?'runs':'details');}}
   return <Modal title="Search all projects" onClose={close}>
-    <label className="search-field"><I name="Search"/><input type="search" aria-label="Search all projects" placeholder="Search by ID, wording or attribute…" value={q} onKeyDown={e=>{if(e.key==='Enter')open(matches[0]);}} onChange={e=>setQ(e.target.value)}/></label>
+    <label className="search-field"><I name="Search"/><input type="search" aria-label="Search all projects" placeholder="Search by ID, wording, attribute or evidence…" value={q} onKeyDown={e=>{if(e.key==='Enter')open(matches[0]);}} onChange={e=>setQ(e.target.value)}/></label>
     <div className="search-results">{matches.map(item=><button key={item.id} className="option" onClick={()=>open(item)}>
-      <I name={item.steps?'FlaskConical':'NotebookText'}/><span className="mono">{item.id}</span><span className="ell">{item.title}</span>
-    </button>)}{!matches.length&&<p className="muted">No matching requirements or test cases.</p>}</div>
+      <I name={item.runIds?'FileCheck2':item.steps?'FlaskConical':'NotebookText'}/><span className="mono">{item.id}</span><span className="ell">{item.title}</span>{item.matchedRun&&<small className="mono">{item.matchedRun}</small>}
+    </button>)}{!matches.length&&<p className="muted">No matching requirements, tests or reports.</p>}</div>
   </Modal>;
 }
 function Export({close}) {
@@ -96,7 +94,7 @@ function Export({close}) {
     ['xlsx','FileSpreadsheet','Excel workbook','Requirements, trace links, test cases, results and revision history'],
     ['pdf','FileText','Specification · Print / Save as PDF','A formatted document with test procedures and coverage'],
     ['csv','Table2','Requirements CSV','One row per requirement with custom attributes, test links and results'],
-    ['json','FileJson','Workspace JSON','All projects, members, comments, revisions, runs and baselines. Credentials excluded.'],
+    ['json','FileJson','Workspace JSON','All projects, members, revisions, comments, runs, baselines, reports and attached files. Credentials excluded.'],
   ];
   return <Modal title="Export data" subtitle={'Exports include the full '+project.name+' project, regardless of active filters.'} onClose={close}>
     {options.map(([format,icon,label,note])=><div key={format}>
@@ -128,6 +126,8 @@ function Guide({close,reset,demoMode}) {
         <p className="muted">Press ⌘ K or Ctrl K to search across projects. Esc closes a panel.</p>
         <button className="btn" onClick={()=>{close();go('settings','members');}}>View members and roles</button>
       </>}
+      <p>Use <strong>Test cases → Attributes</strong> to set up fields for procedures and individual results. {demoMode&&<>Open <button className="link" onClick={()=>{close();openItem('ATL-T003','runs');}}>ATL-T003</button> for an example. </>}Search across projects by execution ID to find prior runs.</p>
+      <p><button className="link" onClick={()=>go('reports')}>Test reports</button> brings the exact requirement revisions into a report when you select runs. Add notes and files, then export Word, PDF or an Evidence ZIP with the originals.</p>
     </div>
   </Modal>;
 }
@@ -146,9 +146,10 @@ function TopBar({toggle,popup,refresh}) {
 }
 export function Root({initialSession=null}={}) {
   const [session,setSession]=useState(initialSession), [err,error]=useState('');
-  const [projectId,projectTo]=useState(''), [page,pageTo]=useState(()=>demo&&globalThis.location?.hash==='#trace'?'trace':'requirements'),[section,setSection]=useState('members');
-  const [startWithAttributes]=useState(()=>demo&&globalThis.location?.hash==='#attributes');
-  const [editor,edit]=useState(null), [detail,inspect]=useState(null), [modal,popup]=useState(null);
+  const [shortcut]=useState(()=>demo?globalThis.location?.hash:'');
+  const [projectId,projectTo]=useState(''), [page,pageTo]=useState(()=>({'#trace':'trace','#results':'tests','#reports':'reports'})[shortcut]||'requirements');
+  const [section,setSection]=useState(()=>shortcut==='#reports'?{reportId:'ATL-R001'}:'members');
+  const [editor,edit]=useState(null), [detail,inspect]=useState(()=>shortcut==='#results'?{id:'ATL-T003',tab:'runs'}:null), [modal,popup]=useState(null);
   const [narrow,collapse]=useState(false), [mobile,setMobile]=useState(false);
   const [busy,lock]=useState(false),[notice,notify]=useState(''), timer=useRef();
   const [resetKey,invalidate]=useState(0);
@@ -173,7 +174,18 @@ export function Root({initialSession=null}={}) {
   useEffect(()=>{
     if(!session?.user||demo)return;
     function followLink(){
-      const id=new URLSearchParams(window.location.hash.slice(1)).get('item');
+      const params=new URLSearchParams(window.location.hash.slice(1));
+      const reportId=params.get('report');
+      if(reportId) {
+        const report=session.state.reports?.find(r=>r.id===reportId);
+        if(report) {
+          projectTo(report.projectId);
+          go('reports',{reportId,revision:params.has('revision')?Number(params.get('revision')):undefined});
+        } else toast('That report is unavailable.');
+        history.replaceState(null,'',window.location.pathname);
+        return;
+      }
+      const id=params.get('item');
       if(!id)return;
       const item=[...session.state.requirements,...session.state.tests].find(record=>record.id===id);
       if(item) {
@@ -204,6 +216,8 @@ export function Root({initialSession=null}={}) {
     } finally {lock(false);}
   }
   function openItem(id,tab='details'){
+    const report=state.reports?.find(r=>r.id===id);
+    if(report) {projectTo(report.projectId);go('reports',{reportId:id});return;}
     const item=state.requirements.find(r=>r.id===id)||state.tests.find(t=>t.id===id);
     if(item&&item.projectId!==project?.id){projectTo(item.projectId);go(item.steps?'tests':'requirements');}
     inspect({id,tab});
@@ -235,7 +249,7 @@ export function Root({initialSession=null}={}) {
         <TopBar toggle={()=>window.matchMedia('(max-width: 840px)').matches?setMobile(!mobile):collapse(!narrow)} popup={popup}
           refresh={()=>reload().then(()=>toast('Workspace refreshed')).catch(e=>toast(e.message))}/>
         <div className="page" key={resetKey}>
-          {project||page==='settings'?<Page section={section} onSection={setSection} openAttributes={startWithAttributes&&resetKey===0}/>:
+          {project||page==='settings'?<Page section={section} onSection={setSection} openAttributes={shortcut==='#attributes'&&resetKey===0}/>:
             <Empty icon="FolderPlus" title="Your first project" text={canEdit?'Give this product a name and a short prefix for its requirement IDs.':'A full user can create the first project.'}>
               {canEdit&&<button className="btn primary" onClick={()=>edit({kind:'project'})}><I name="Plus"/>New project</button>}</Empty>}
         </div>

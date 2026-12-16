@@ -92,6 +92,10 @@ The server loads and writes the whole workspace. Large histories, frequent basel
 
 Attribute definitions are scoped to the project. Archived values remain in the database, history, backups and exports. Treat links as workspace content. Do not paste bearer tokens, passwords or anonymous edit links into these fields. Historical labels and choices are captured with revisions and baselines, so include typical choice lists and bulk edits when estimating storage and recovery times.
 
+Each report revision stores references to immutable run IDs and local attachments. Original bytes are stored as base64 in the shared workspace document. Removing an attachment from the latest revision keeps it accessible in history. Workspace JSON exports and database backups include all files. Access links alone do not archive the targets.
+
+The pilot accepts PNG, JPEG and PDF attachments up to 4 MiB combined per report revision and 32 MiB of files per workspace. The app limits action requests to 8 MiB. Check reverse proxy request limits before testing uploads. Base64 increases the request size and each workspace response includes historical files. Treat uploaded documents as untrusted. Type and size checks do not scan for malware or remove metadata. Use reviewed files and approved external storage for larger artifacts. Before scaling, move file bytes out of the workspace document and plan authenticated download, content scanning, storage quotas and coordinated restore tests.
+
 Operators can run `node server/cli.mjs audit` to stream newline-delimited JSON for successful sign-ins, sign-outs, content changes, account updates and backup operations. The log is local and mutable with database access. It omits failed sign-ins and read events. Evaluate independent audit collection and retention for a shared deployment.
 
 ### Implementation references

@@ -209,3 +209,36 @@ test('attribute definitions and batch revisions survive the authenticated API an
   const copy=connect(restored.dbPath);
   try {verify(copy);assert.deepEqual(workspace(copy),workspace(db));} finally {copy.close();}
 });
+
+test('hosted results and reports use the same evidence, version and access rules as the demo',async t=>{
+  const {request,login}=await fixture(t);
+  const {sampleAttachments}=await import('../shared/reportSample.mjs');
+  const admin=await login();
+  const reader={email:'reviewer@example.org',name:'Reviewer',password:password(),role:'light'};
+  assert.equal((await request('/api/users',reader,admin)).status,200);
+  const light=await login(reader);
+  const submit=(version,action,session=admin)=>request('/api/actions',{version,action},session);
+  const projectId='DM';
+  const actions=[
+    project,
+    {type:'createRequirement',projectId,data:{title:'Time',statement:'The clock shall show UTC.',
+      type:'Functional',status:'Approved',priority:'High'}},
+    {type:'createTest',projectId,data:{title:'Read time',requirementIds:['DM-001'],steps:[
+      {action:'Open clock',expected:'Current time appears.'}],attributes:{'DM-TA002':'check_time'}}},
+    {type:'saveAttribute',projectId,scope:'run',data:{name:'Build',kind:'text'}},
+    {type:'run',testId:'DM-T001',testRevision:1,requirementRevisions:{'DM-001':1},result:'Passed',
+      attributes:{'DM-RA001':'s3://example-evidence/clock/510/','DM-RA002':'job-510','DM-RA003':'v2'}},
+    {type:'saveReport',projectId,data:{title:'Clock review',runIds:['run-1'],attachments:sampleAttachments}},
+  ];
+  for(const [i,action] of actions.entries()) {
+    assert.equal((await submit(i,action,light)).status,403);
+    const result=await submit(i,action);
+    assert.equal(result.status,200,result.body.error);
+  }
+  const {state}= (await request('/api/workspace',undefined,light)).body;
+  assert.equal(state.reports[0].id,'DM-R001');
+  assert.equal(state.runs[0].attributes['DM-RA003'],'v2');
+  assert.equal(state.reportFiles[1].base64,sampleAttachments[1].base64);
+  assert.equal((await submit(5,actions.at(-1))).status,409);
+  assert.equal((await submit(6,{type:'saveReport',projectId,data:{title:'Bad run',runIds:['run-2']}})).status,400);
+});

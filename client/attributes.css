@@ -86,3 +86,21 @@ p + .attr-footer { margin-top:18px }
   .heading .row:has(.manage-attributes) { gap:6px }
   .heading .row:has(.manage-attributes) .btn { padding-inline:8px; font-size:12.5px; gap:5px }
 }
+
+/* Test definitions apply either to a procedure or to each separate execution. */
+.attr-scope {
+  display:flex; gap:4px; border-radius:10px; margin-bottom:18px;
+  background:#f0f2f8; padding:4px;
+}
+.attr-scope button {
+  display:flex; flex:1; gap:7px; align-items:center; justify-content:center;
+  font-size:13px; border:1px solid transparent; color:#5b6781;
+  padding:8px 6px; border-radius:7px; font-weight:550;
+}
+.attr-scope button:hover { color:var(--accent) }
+.attr-scope button[aria-pressed=true] {
+  background:white; border-color:#dfe3ef; color:var(--accent); box-shadow:var(--shadow);
+}
+.attr-field-key { font:11px/1.4 ui-monospace,Consolas,monospace; user-select:all }
+.attr-definition .attr-field-key { margin-top:5px; color:#687594 }
+@media(max-width:380px) { .attr-scope button svg { display:none } }

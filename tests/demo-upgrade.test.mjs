@@ -7,9 +7,24 @@ import { workspace, writeAction } from '../client/demoTransport.mjs';
 const opened=Date.parse('2026-09-01T12:00:00.000Z');
 const key='rms-demo-v1';
 
+// A previously saved sample from before procedure and result attributes.
+function requirementOnly() {
+  const state=JSON.parse(JSON.stringify(seedState(opened),function(key,value) {
+    if(['testAttributes','runAttributes','testAttributeDefinitions','runAttributeDefinitions'].includes(key)) return;
+    if((key==='attributes'||key==='attributeDefinitions')&&(this.testId||this.steps||this.snapshot?.steps)) return;
+    return value;
+  }));
+  assert.equal(state.history.pop().itemId,'ATL-R001');
+  delete state.reports;
+  delete state.reportFiles;
+  state.version--;
+  assert.equal(state.version,96);
+  return state;
+}
+
 // Reproduce the original fixture without the six definition events or fields.
 function legacy() {
-  const s=seedState(opened);
+  const s=requirementOnly();
   s.history.splice(1,6);
   s.version-=6;
   assert.equal(s.version,90);
@@ -94,4 +109,39 @@ test('a browser with storage disabled retains changes for the session',async t=>
   assert.equal(first.volatile,true);
   const next=await offline.writeAction({type:'comment',itemId:'ATL-004',text:'Offline review'},first);
   assert.deepEqual((await offline.workspace()).state,next);
+});
+
+test('an untouched requirement-only demo receives per-execution evidence, including its historical baseline',async t=>{
+  const old=requirementOnly();
+  const saved=cache(t,old,'u2');
+  const {state,user}=await workspace();
+  assert.equal(user.id,'u2');
+  assert.deepEqual(state,seedState(opened));
+  assert.deepEqual(saved().state,state);
+  assert.equal(state.version,old.version+1);
+  assert.deepEqual(state.reports[0].runIds,[state.runs.find(r=>r.testId==='ATL-T003').id]);
+  const battery=state.tests.find(item=>item.id==='ATL-T003');
+  const result=state.runs.find(item=>item.testId===battery.id);
+  assert.equal(battery.attributes['ATL-TA002'],'test_battery_reserve');
+  assert.match(battery.attributes['ATL-TA001'],/gitlab\.example\.org.*battery_reserve\.md$/);
+  assert.equal(result.result,'Failed');
+  assert.equal(result.attributes['ATL-RA002'],'LAB-0321');
+  assert.equal(result.attributes['ATL-RA001'],'s3://rms-example-evidence/atlas/ATL-T003/LAB-0321/');
+  assert.deepEqual(result.requirementRevisions,{'ATL-003':1});
+  const retries=state.runs.filter(r=>r.testId==='ATL-T008');
+  assert.deepEqual(retries.map(r=>r.result),['Failed','Passed']);
+  assert.notEqual(retries[0].attributes['ATL-RA001'],retries[1].attributes['ATL-RA001']);
+  assert.notEqual(retries[0].attributes['ATL-RA002'],retries[1].attributes['ATL-RA002']);
+  assert.deepEqual(state.baselines[0].runs.find(r=>r.testId==='ATL-T008'),retries[0]);
+});
+
+test('a customized requirement-only demo keeps its own procedures, results and history verbatim',async t=>{
+  const state=requirementOnly();
+  state.runs.find(r=>r.testId==='ATL-T003').notes='Retain this observation.';
+  const saved=cache(t,state,'u2');
+  assert.deepEqual((await workspace()).state,state);
+  const edited=applyAction(state,{type:'comment',itemId:'ATL-T003',text:'Follow-up review.'},demoUsers[1],demoUsers);
+  localStorage.setItem(key,JSON.stringify({state:edited,userId:'u2'}));
+  assert.deepEqual((await workspace()).state,edited);
+  assert.deepEqual(saved().state,edited);
 });

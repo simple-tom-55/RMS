@@ -1,6 +1,7 @@
 // Fictional, browser-only demo. Exercise the exact same transitions as a real
 // workspace so the links, revision snapshots and run history agree.
 import {applyAction, emptyState} from './domain.mjs';
+import {sampleAttachments} from './reportSample.mjs';
 
 export const demoUsers = [
   ['John Smith', 'admin'], ['Maya Chen', 'full'], ['Jamie Brooks', 'light'],
@@ -35,19 +36,20 @@ export function seedState(anchor = Date.now()) {
       ...(attributes && {attributes}),
     }}, owner || 1);
   }
-  function test(title, links, owner, preconditions, ...steps) {
+  function test(title, links, owner, attributes, preconditions, ...steps) {
     apply({type: 'createTest', projectId, data: {
       title, preconditions, ownerId: 'u' + owner,
+      ...(attributes && {attributes}),
       requirementIds: links.map(n => key(n)),
       steps: steps.map(([action, expected]) => ({action, expected})),
     }}, owner);
   }
-  function run(number, result, notes, user = 5) {
+  function run(number, result, notes, user = 5, attributes) {
     const testId = key(number, 'T');
     const item = state.tests.find(t => t.id === testId);
     const requirementRevisions = Object.fromEntries(item.requirementIds.map(id =>
       [id, state.requirements.find(r => r.id === id).revision]));
-    apply({type: 'run', testId, testRevision: item.revision, requirementRevisions, result, notes}, user);
+    apply({type: 'run', testId, testRevision: item.revision, requirementRevisions, result, notes, attributes}, user);
   }
   function revise(number, user, changes, isTest = false) {
     const id = key(number, isTest ? 'T' : '');
@@ -215,46 +217,53 @@ export function seedState(anchor = Date.now()) {
     statement: 'The station shall record timestamped temperature and relative humidity measurements every 60 seconds with a tolerance of ±1 second.'});
   comment('ATL-001', 2, 'Added a one-second tolerance. Manual readings are covered separately in ATL-013.');
 
-  test('Sampling cadence and clock drift', [1, 7], 5,
+  // Procedure links belong to the case. Evidence belongs to one execution.
+  const sharePoint = 'https://sharepoint.example.org/sites/Atlas/';
+  const automated = name => ({
+    'ATL-TA001': repository + 'tests/procedures/' + name + '.md',
+    'ATL-TA002': 'test_' + name,
+  });
+  const manual = name => ({'ATL-TA001': sharePoint + 'Procedures/' + name + '.pdf'});
+  test('Sampling cadence and clock drift', [1, 7], 5, automated('sampling_cadence'),
     'Connect a station to the network and prepare a UTC reference clock.',
     ['Collect 61 consecutive automatic samples.', 'All 60 intervals between readings are between 59 and 61 seconds.'],
     ['Compare each timestamp to the UTC reference.', 'Every offset is at most two seconds.']);
-  test('Offline storage endurance', [2, 18], 4,
+  test('Offline storage endurance', [2, 18], 4, automated('offline_storage'),
     'Start with an empty archive and disable the network in the station simulator.',
     ['Advance the station clock by 30 days at one sample per minute.', 'All 43,200 records can be retrieved.'],
     ['Continue filling storage to 90%.', 'The storage warning appears.']);
-  test('Battery reserve endurance', [3], 6, 'Fully charge the station and set the chamber to 20 °C.',
+  test('Battery reserve endurance', [3], 6, automated('battery_reserve'), 'Fully charge the station and set the chamber to 20 °C.',
     ['Disable solar input and start one-minute sampling.', 'The station runs on battery alone.'],
     ['Record the time of the last uninterrupted sample.', 'Sampling continues for at least 336 hours.']);
-  test('Reference sensor comparison', [4, 9], 6, 'Use a calibrated temperature and humidity chamber.',
+  test('Reference sensor comparison', [4, 9], 6, manual('Reference-sensor-comparison'), 'Use a calibrated temperature and humidity chamber.',
     ['Compare readings at −10, 0, 20 and 40 °C after stabilization.', 'Absolute error is at most 0.3 °C at every point.'],
     ['At 20 °C, compare humidity readings at 20%, 50% and 90% RH.', 'Errors remain within three percentage points.']);
-  test('Telemetry schema validation', [5, 21], 1, 'Connect the receiver to a station registered as 4D23ACE9.',
+  test('Telemetry schema validation', [5, 21], 1, automated('telemetry_schema'), 'Connect the receiver to a station registered as 4D23ACE9.',
     ['Collect ten telemetry messages and parse each as UTF-8 JSON.', 'All messages contain station_id, captured_at, temp_c and rh_pct.'],
     ['Check station_id against the registry.', 'The value is 4D23ACE9 in every message.']);
-  test('Low charge notification', [6], 4, 'Connect the charge simulator and clear pending notifications.',
+  test('Low charge notification', [6], 4, automated('low_charge'), 'Connect the charge simulator and clear pending notifications.',
     ['Lower the reported charge from 16% to 14%.', 'One low-battery notification is queued within 60 seconds.'],
     ['Keep the charge steady for ten minutes.', 'No duplicate notification is queued.']);
-  test('Offline technician walkthrough', [8, 11], 5, 'Disconnect the network and open the station home screen.',
+  test('Offline technician walkthrough', [8, 11], 5, manual('Offline-technician-walkthrough'), 'Disconnect the network and open the station home screen.',
     ['Apply a +0.2 °C calibration offset.', 'The station displays the new offset without a network connection.'],
     ['Select Fahrenheit and restart the station.', 'The unit remains Fahrenheit and the calibration is retained.']);
-  test('Offline queue recovery', [10, 17], 4, 'Prepare an empty receiving archive and a station in normal operation.',
+  test('Offline queue recovery', [10, 17], 4, automated('queue_recovery'), 'Prepare an empty receiving archive and a station in normal operation.',
     ['Disconnect the network for ten minutes and inspect the retry log.', 'Retry intervals range from 55 to 65 seconds.'],
     ['Reconnect and compare the archive to the station log.', 'Every offline reading appears exactly once in capture order.']);
-  test('Sensor failure simulation', [12, 16], 2, 'Start with a valid reference stream at 20 °C.',
+  test('Sensor failure simulation', [12, 16], 2, automated('sensor_failure'), 'Start with a valid reference stream at 20 °C.',
     ['Simulate two consecutive read errors.', 'A timestamped fault identifies the affected sensor.'],
     ['Finish the hour with valid readings and inspect the summary.', 'The hourly average remains 20 °C.']);
-  test('Spot reading during scheduled capture', [1, 13], 5, 'Configure a one-minute automatic sampling interval.',
+  test('Spot reading during scheduled capture', [1, 13], 5, automated('spot_reading'), 'Configure a one-minute automatic sampling interval.',
     ['Request a manual reading 30 seconds after an automatic sample.', 'The reading is saved within five seconds.'],
     ['Measure the interval to the next automatic sample from the previous automatic sample.', 'The interval is between 59 and 61 seconds.']);
-  test('Export a day of samples', [14], 1, 'Load two complete UTC days of one-minute readings.',
+  test('Export a day of samples', [14], 1, automated('sample_export'), 'Load two complete UTC days of one-minute readings.',
     ['Export the second day and check the data rows.', 'There are 1,440 rows with UTC timestamps and SI units, all within the selected day.']);
-  test('Operating limits and thermal protection', [15, 22], 6, 'Set the station simulator to battery power alone.',
+  test('Operating limits and thermal protection', [15, 22], 6, automated('thermal_limits'), 'Set the station simulator to battery power alone.',
     ['Simulate −20 °C and 50 °C for one hour each.', 'The station collects 60 scheduled readings at each temperature.'],
     ['Enable charging and set the simulated internal temperature to 56 °C.', 'The simulated charging current falls to zero.']);
-  test('Interrupted configuration save', [20], 2, 'Record the current station configuration in the simulator.',
+  test('Interrupted configuration save', [20], 2, automated('interrupted_save'), 'Record the current station configuration in the simulator.',
     ['Interrupt a settings write and restart the simulated station.', 'All settings match the last complete configuration.']);
-  test('Service information after restart', [23, 24], 5, 'Open a station with 105 numbered maintenance events.',
+  test('Service information after restart', [23, 24], 5, null, 'Open a station with 105 numbered maintenance events.',
     ['Restart and review the maintenance log.', 'The log includes events 6 through 105.'],
     ['Open the About screen.', 'The running firmware version and build number match the installed package.']);
 
@@ -278,10 +287,10 @@ export function seedState(anchor = Date.now()) {
   req('Missing meter data', 'Functional', 'Draft', 'Medium', 1, 4,
     'The report shall mark a garden total as incomplete if any daily reading is missing for that garden.',
     'An unreported meter value must remain distinct from zero consumption.');
-  test('Daily rollover', [1, 2, 3], 4, 'Set the gateway simulator to local time with an empty daily meter log.',
+  test('Daily rollover', [1, 2, 3], 4, null, 'Set the gateway simulator to local time with an empty daily meter log.',
     ['Send 20 L at 23:30.', 'The dashboard shows 20 L by 23:45.'],
     ['Check the dashboard at midnight and send 10 L at 00:01.', 'The new day starts at 0 L and shows 10 L by 00:16. The previous day retains 20 L.']);
-  test('Monthly report download', [4, 5], 5, 'Load April records for gardens G01 and G02 with totals of 61 L and 84 L.',
+  test('Monthly report download', [4, 5], 5, null, 'Load April records for gardens G01 and G02 with totals of 61 L and 84 L.',
     ['Download the April CSV and inspect its contents.', 'The file lists both gardens exactly once with the correct year, month and totals.']);
   run(1, 'Passed', 'Both days matched the reference log. Each update took 3 minutes.', 4);
   run(2, 'Passed', 'Both gardens appeared with the expected totals.', 5);
@@ -305,46 +314,61 @@ export function seedState(anchor = Date.now()) {
   req('Valve cutoff', 'Performance', 'In review', 'High', 2, 3,
     'The controller shall close each irrigation valve within one second of its scheduled stop time.',
     'The irrigation program must stay within its allocated water budget.');
-  test('Vent opening threshold', [1, 2, 4], 5, 'Set the simulated greenhouse temperature to 25 °C.',
+  test('Vent opening threshold', [1, 2, 4], 5, null, 'Set the simulated greenhouse temperature to 25 °C.',
     ['Increase the temperature to 29 °C.', 'The vents open within 30 seconds.'],
     ['Read the dashboard after the vents reach their limit.', 'The vent position displays 100% within five seconds.']);
-  test('Timed irrigation', [3, 5, 6], 6, 'Set up a single simulated irrigation zone with the valve closed.',
+  test('Timed irrigation', [3, 5, 6], 6, null, 'Set up a single simulated irrigation zone with the valve closed.',
     ['Save a watering window from 06:05 to 06:20.', 'The editor retains both times.'],
     ['Advance the simulator from 06:00 to 06:25.', 'The valve opens at 06:05, closes by 06:20:01 and stays closed.']);
   run(1, 'Passed', 'Vents opened after 24 seconds. The dashboard updated after 2 seconds.', 5);
 
   projectId = 'ATL';
+  const evidence = (id, link) => ({'ATL-RA001': link, 'ATL-RA002': id});
+  const job = id => evidence('gitlab-job-' + id,
+    'https://gitlab.example.org/atlas/station/-/jobs/' + id + '/artifacts/file/reports/junit.xml');
   start(24 * 10, 630);
-  run(1, 'Passed', '60 intervals recorded with a maximum deviation of 0.4 seconds.');
-  run(2, 'Passed', 'All 43,200 records retrieved. Warning appeared at 90%.', 4);
-  run(4, 'Passed', 'Maximum error was 0.2 °C and 2.1 percentage points RH.', 6);
-  run(5, 'Passed', 'All ten messages accepted by the receiver.', 1);
-  run(8, 'Failed', 'One buffered reading was duplicated after reconnect.', 4);
-  run(9, 'Passed', 'Both read errors were excluded. The hourly average was 20 °C.', 2);
-  run(10, 'Passed', 'Manual reading saved in 2.1 seconds. Automatic interval unchanged.');
-  run(11, 'Passed', 'Export contained exactly 1,440 data rows.', 1);
-  run(12, 'Passed', 'Sampling continued at both limits. Charging suspended above 55 °C.', 6);
-  run(13, 'Passed', 'The previous configuration was restored after all five interrupted writes.', 2);
+  run(1, 'Passed', '60 intervals recorded with a maximum deviation of 0.4 seconds.', 5, job(8510));
+  run(2, 'Passed', 'All 43,200 records retrieved. Warning appeared at 90%.', 4, job(8511));
+  run(4, 'Passed', 'Maximum error was 0.2 °C and 2.1 percentage points RH.', 6,
+    evidence('LAB-0314', sharePoint + 'Results/LAB-0314-sensor-comparison.pdf'));
+  run(5, 'Passed', 'All ten messages accepted by the receiver.', 1, job(8513));
+  run(8, 'Failed', 'One buffered reading was duplicated after reconnect.', 4, job(8514));
+  run(9, 'Passed', 'Both read errors were excluded. The hourly average was 20 °C.', 2, job(8515));
+  run(10, 'Passed', 'Manual reading saved in 2.1 seconds. Automatic interval unchanged.', 5, job(8516));
+  run(11, 'Passed', 'Export contained exactly 1,440 data rows.', 1, job(8517));
+  run(12, 'Passed', 'Sampling continued at both limits. Charging suspended above 55 °C.', 6,
+    evidence('LAB-0315', 's3://rms-example-evidence/atlas/ATL-T012/LAB-0315/'));
+  run(13, 'Passed', 'The previous configuration was restored after all five interrupted writes.', 2, job(8519));
   apply({type: 'baseline', projectId, name: 'Field trial 1.0', description: 'Requirements and verification results before the first outdoor trial.'});
 
   start(24 * 4, 555);
   comment('ATL-010', 3, 'The duplicate appeared only when the connection dropped during an upload. Can we include that case in the procedure?');
   revise(8, 4, {steps: [...state.tests.find(t => t.id === 'ATL-T008').steps,
     {action: 'Interrupt a second upload and reconnect.', expected: 'No duplicate appears after the interruption.'}]}, true);
-  run(8, 'Passed', 'No duplicates with either interruption on build 1.4.2.', 4);
+  run(8, 'Passed', 'No duplicates with either interruption on build 1.4.2.', 4, job(8621));
   comment('ATL-010', 4, 'Added the interruption to ATL-T008. The retry passed on the latest build.');
   revise(16, 2, {status: 'In review',
     statement: 'The station shall exclude invalid readings from hourly averages and report the count of excluded readings.'});
   run(6, 'Blocked', 'Charge simulator unavailable until the next lab session.', 4);
   comment('ATL-016', 3, 'The latest wording adds an exclusion count. Let’s update the expected result in ATL-T009 before the next run.');
-  run(3, 'Failed', 'The last sample arrived after 321 hours, 15 hours short of the target.', 6);
+  run(3, 'Failed', 'The last sample arrived after 321 hours, 15 hours short of the target.', 6,
+    evidence('LAB-0321', 's3://rms-example-evidence/atlas/ATL-T003/LAB-0321/'));
   comment('ATL-003', 6, 'The radio stayed active during the last two nights. I’ll repeat this with the revised sleep profile.');
 
   start(5, 65);
   revise(1, 2, {status: 'Approved'});
-  run(1, 'Passed', 'Intervals ranged from 59.8 to 60.3 seconds. Maximum UTC offset was 0.6 seconds.');
-  run(10, 'Passed', 'Saved in 1.9 seconds, with the next scheduled sample on time.');
+  run(1, 'Passed', 'Intervals ranged from 59.8 to 60.3 seconds. Maximum UTC offset was 0.6 seconds.', 5, job(8642));
+  run(10, 'Passed', 'Saved in 1.9 seconds, with the next scheduled sample on time.', 5, job(8643));
   comment('ATL-001', 5, 'Both interval checks passed on revision 3, including manual capture during scheduled sampling.');
   comment('ATL-T003', 3, 'Please attach the observed runtime in the notes for the next trial too.');
+  start(0.5, 1);
+  apply({type:'saveReport',projectId,data:{
+    title:'Battery reserve endurance',
+    summary:'The station recorded samples for 321 hours, 15 hours short of the 336-hour minimum. The radio stayed active during the final two nights.',
+    environment:'Station fully charged at 20 °C, with solar input disabled. The logger recorded one sample per minute.',
+    conclusion:'The station did not meet the two-week reserve required by ATL-003 v1. Repeat the test with the revised radio sleep profile and compare the overnight current logs.',
+    runIds:[state.runs.find(r=>r.testId==='ATL-T003').id],
+    attachments:sampleAttachments,
+  }});
   return state;
 }

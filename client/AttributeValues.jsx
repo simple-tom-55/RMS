@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { Field, I } from './ui.jsx'
-import { attributeText, safeLink } from '../shared/attributes.mjs'
+import { attributeText, safeLink, safeS3 } from '../shared/attributes.mjs'
 
 // Keep blank lines while typing. Only normalize the list when submitting.
 export function cleanAttributeValue(value) {
@@ -36,19 +37,22 @@ export function AttributeInput({ definition, value, onChange }) {
       {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
     </select>
   </Field>
-  if (kind === 'url') return <Field label={name}>
-    <input type="url" maxLength={4000} placeholder="https://" autoComplete="off" spellCheck={false} {...input} />
+  if (kind === 'url') return <Field label={name} hint="Use an HTTP or HTTPS link, or an S3 path. Omit credentials and access tokens.">
+    <input type="url" maxLength={4000} placeholder="https://… or s3://bucket/folder/" autoComplete="off" spellCheck={false} {...input} />
   </Field>
   return <Field label={name}>
     <textarea rows={2} maxLength={4000} placeholder="Optional" {...input} />
   </Field>
 }
 
-export function AttributeFields({ definitions = [], item, edits, onChange }) {
+export function AttributeFields({ definitions = [], item, edits, onChange, scope = 'requirement' }) {
   const active = definitions.filter(def => !def.archived)
   if (!active.length) return null
   return <section className="rms-attribute-fields">
-    <h3>Attributes</h3>
+    <div>
+      <h3>{scope === 'run' ? 'Result attributes' : scope === 'test' ? 'Test case attributes' : 'Attributes'}</h3>
+      {scope === 'run' && <small>These values belong to this run. Configure fields in Test cases → Attributes → Test results.</small>}
+    </div>
     {active.map(def => <AttributeInput key={def.id} definition={def}
       value={edits[def.id] ?? item?.attributes?.[def.id]}
       onChange={value => onChange({ ...edits, [def.id]: value })} />)}
@@ -71,12 +75,43 @@ function Reference({ href, name, title }) {
   </a>
 }
 
+// S3 locations are references, not web addresses. Keep the full object key
+// selectable even in offline files where clipboard permission is unavailable.
+function S3Reference({ uri, name }) {
+  const [status, setStatus] = useState('')
+  const path = useRef(null)
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(''), 3500)
+    return () => clearTimeout(timer)
+  }, [status])
+  async function copy(event) {
+    event.stopPropagation()
+    try {
+      await navigator.clipboard.writeText(uri)
+      setStatus('Copied')
+    } catch {
+      if (path.current) window.getSelection()?.selectAllChildren(path.current)
+      setStatus('Copy the selected path manually.')
+    }
+  }
+  return <span className="rms-attribute-s3" onClick={event => event.stopPropagation()}>
+    <bdi ref={path} dir="ltr">{uri}</bdi>
+    <button type="button" className="link" onClick={copy} aria-label={'Copy S3 path for ' + name}>
+      <I name={status === 'Copied' ? 'Check' : 'Copy'} size={13} />Copy
+    </button>
+    {status && <span role="status">{status}</span>}
+  </span>
+}
+
 // Reused in the register, traceability, details and frozen revisions.
 export function AttributeValue({ definition, value }) {
   if (!value?.length) return <span className="muted">—</span>
   if (definition.kind === 'url') {
     const href = safeLink(value)
     if (href) return <Reference href={href} name={definition.name} title={value} />
+    const uri = safeS3(value)
+    if (uri) return <S3Reference uri={uri} name={definition.name} />
   }
   const text = attributeText(definition, value)
   if (Array.isArray(value)) return <ul className="rms-attribute-list">
@@ -85,13 +120,13 @@ export function AttributeValue({ definition, value }) {
   return <span className="rms-attribute-text">{text}</span>
 }
 
-export function AttributeDetails({ item, definitions = [], includeArchived = false, linksOnly = false }) {
+export function AttributeDetails({ item, definitions = [], includeArchived = false, linksOnly = false, heading, children }) {
   const fields = definitions.filter(def => (includeArchived || !def.archived) &&
     (!linksOnly || def.kind === 'url') && item.attributes?.[def.id]?.length)
-  if (!fields.length) return null
+  if (!fields.length && !children) return null
   return <section className="rms-attribute-details">
-    <h3>{linksOnly ? 'References' : 'Attributes'}</h3>
-    <dl>{fields.map(def => <div key={def.id}>
+    <h3>{heading || (linksOnly ? 'References' : 'Attributes')}</h3>
+    <dl>{children}{fields.map(def => <div key={def.id}>
       <dt>{def.name}{def.archived && ' (archived)'}</dt>
       <dd><AttributeValue definition={def} value={item.attributes[def.id]} /></dd>
     </div>)}</dl>

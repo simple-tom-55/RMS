@@ -33,6 +33,9 @@
 .steps p{font-size:13px;margin-top:5px;color:#49576e}
 .steps strong{font-size:12px;color:var(--green);margin-right:5px}
 .revision,.run{padding:16px}
+.run-evidence { margin:14px 0; padding:13px 15px; border-radius:9px; background:var(--bg) }
+.run-evidence dl > div { margin-top:7px }
+.run-evidence .mono { white-space:normal }
 .revision summary{cursor:pointer;font-weight:550;font-size:13px}
 .revision summary small,.run small{display:block;margin-top:5px;font-weight:400}
 .revision details{margin-top:14px}

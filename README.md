@@ -4,7 +4,7 @@ RMS (Requirement Management System) is a self-hosted tool for managing requireme
 
 **[Open demo.html](./demo.html)** · **[Local demo website](http://127.0.0.1:4312/)** · **[Self-hosted sign-in](http://127.0.0.1:4310/)**
 
-Open **demo.html** in a browser straight from the repository. The file contains the entire demo, including Atlas, its six custom attributes, traceability and test cases. It works offline without installing packages or creating an account. To go straight to the field definitions, choose **Requirements → Attributes**. You can also use the [Attributes](./demo.html#attributes) and [Traceability](./demo.html#trace) shortcuts into the same file.
+Open **demo.html** in a browser straight from the repository. The file contains the entire demo, including Atlas, its custom attributes, traceability, test cases and a sample report. It works offline without installing packages or creating an account. To go straight to the field definitions, choose **Requirements → Attributes**. You can also use the [Attributes](./demo.html#attributes), [Traceability](./demo.html#trace), [Test results](./demo.html#results) and [Test reports](./demo.html#reports) shortcuts into the same file.
 
 If GitLab displays HTML source, download the file first. The local website links work while their processes are running. Use `npm run demo` for the demo or follow the authenticated server instructions below.
 
@@ -18,7 +18,7 @@ If GitLab displays HTML source, download the file first. The local website links
 4. **Compare linked requirements.** In **Traceability**, search for **ATL-001**. Compare the Level 1 statement with its four Level 2 children. Search for **ATL-004** to isolate temperature accuracy alongside its parent and test ATL-T004. Clear the search and choose **Add child** to draft another Level 2 requirement under that parent.
 5. **Preserve and share.** Compare the project with **Baselines → Field trial 1.0**, or capture a new baseline. Print the frozen specification from its comparison dialog. From **Requirements → Export**, download an Excel workbook or a complete workspace JSON file.
 
-The demo saves changes in this browser when storage is available. Both shortcuts use the same data. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements. Moving the file, switching browsers or using private browsing can change access to that storage. Use **Export → Workspace JSON** to keep a copy of demo edits. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. For shared data, run the authenticated server.
+The demo saves changes in this browser when storage is available. All shortcuts use the same data. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements. Moving the file, switching browsers or using private browsing can change access to that storage. Use **Export → Workspace JSON** to keep a copy of demo edits. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. For shared data, run the authenticated server.
 
 ## Write and review two levels
 
@@ -36,7 +36,7 @@ Open **Requirements → Attributes → New attribute**. A field belongs to one p
 
 | Field type | Atlas example | What the author enters |
 | --- | --- | --- |
-| Web link | SharePoint memo or GitLab reference | An HTTP or HTTPS URL for a document, file or issue |
+| Link or S3 location | SharePoint memo or GitLab reference | An HTTP or HTTPS URL or an S3 object or folder path |
 | Text | Source reference | A memo number and section, such as TM-014 §2.1 |
 | Single choice | Subsystem | One option, such as Sensing |
 | Multiple choice | Verification method | Any combination of Test, Analysis, Inspection and Demonstration |
@@ -50,7 +50,37 @@ Open **Requirements → Attributes → New attribute**. A field belongs to one p
 
 **References and portability.** Prefer a SharePoint link that requires normal document access or a GitLab file link pinned to a commit. Use the text field for the document identifier as a fallback. RMS stores URLs and opens them on request. It does not fetch or synchronize the files. Anyone with workspace access can read exported links, including archived fields, so keep credentials and access tokens out of URLs. CSV and Excel include labeled attribute columns. Print includes populated values. JSON preserves the definitions, IDs and assignments.
 
-A project supports up to 64 active attributes. Text and link values allow up to 4,000 characters. Choice fields support up to 100 options. Free lists allow up to 100 distinct entries of 300 characters each.
+A project supports up to 64 active attributes per record type. Text and link values allow up to 4,000 characters. Choice fields support up to 100 options. Free lists allow up to 100 distinct entries of 300 characters each.
+
+## Test cases and result evidence
+
+Open [ATL-T003 and its results](./demo.html#results) in a fresh Atlas demo. Choose **Test cases → Attributes** to customize two independent groups of fields. Each supports the same five types as requirements.
+
+| Group | Included fields | When to use them |
+| --- | --- | --- |
+| Test cases | Procedure link, Automation ID | Identify the maintained procedure or the test name in an automation framework. Assign values in **Edit** or use **Set values** across several tests. A procedure change creates a revision and makes its prior result stale. |
+| Test results | Evidence link, Execution ID | In **Record result**, record the output location and job or lab execution identifier alongside the outcome and notes. Each execution starts with blank fields. Earlier entries keep their values and field labels. |
+
+In Atlas, ATL-T003 shows an S3 folder, ATL-T004 a SharePoint document, and ATL-T008 separate GitLab artifacts for a failure and a passing retry. The test list shows the latest evidence by default. Use **Columns** for more fields and **Filter** for missing evidence. Search all projects for `gitlab-job-8514` to find the earlier failure. The permanent RMS run ID is independent of the execution ID you enter.
+
+Open HTTP or HTTPS links in a new tab. Copy an `s3://bucket/path/` location into your existing tools. Use durable, access-controlled references. Keep credentials, access tokens and presigned URLs out of saved fields. RMS never uploads, retrieves or backs up the remote contents of a link. The [integration plan](docs/integrations.md#test-execution-import) describes future automated imports.
+
+## Write a test report
+
+[Open the Atlas report](./demo.html#reports) in the same offline file. **ATL-R001** covers a 321-hour battery test against a 336-hour minimum. It includes a comparison plot and an original lab PDF. Existing edited demos retain their work and may have no sample report.
+
+1. Select **Test reports → New report** or **Test cases → Results → Create report** on a specific execution. Select the runs to include. For a review of a retry, select both the failed and passing attempts. **Add latest per test** adds each matching test's latest result only.
+2. RMS fills in the requirement IDs, statements, test procedures, notes and result fields from the revisions that were tested. Use **Insert reference** to cite these in the summary, environment or conclusion. Check warnings about IDs that do not match the selected runs. The warning is advisory and covers IDs that use the current project's prefix.
+3. Paste screenshots, drop files or choose PNG, JPEG and PDF files. Add a caption for each. Use **Create report** to save and preview. Subsequent edits create numbered revisions. Select any revision to view or export it, including its original files. The **Links** tab of a requirement or test shows related reports.
+4. Choose **Word**, **PDF** or **Evidence ZIP**. On a hosted server, **Copy report link** returns to the displayed revision after sign-in. Test and requirement links open the current records, while the report retains the exact earlier wording.
+
+| Output | Contents |
+| --- | --- |
+| Word | Editable DOCX with a linked results index, a procedure and requirement breakdown, evidence references and inline figures. Offline citations jump to the matching execution. Changes made in Word stay in the downloaded copy. |
+| PDF | A print layout with traceability, figures and an inventory of supporting files. Choose **Save as PDF** in the print dialog. Disable browser headers and footers to omit local paths and URLs. |
+| Evidence ZIP | The Word report plus the original images and PDFs. Extract the whole ZIP before following relative file links. External evidence URLs stay links. |
+
+RMS lists supporting PDFs in the report and keeps their original files separate. The pilot allows 12 attachments and 4 MiB combined per revision, with up to 32 MiB of stored files across the workspace including history. Offline browser storage can fill sooner. Use evidence links for larger files. Reports and files are visible to every workspace member and included in workspace JSON and SQLite backups. Only full users and administrators can create and revise reports.
 
 ## Run the authenticated app
 
@@ -99,11 +129,11 @@ This release pipeline is independent of issue tracking. The [integration plan](d
 | Capability | Behavior |
 | --- | --- |
 | Projects and IDs | Each product has a permanent prefix. Requirements and tests have separate sequences, such as ATL-001 and ATL-T001. Retire requirements to preserve their IDs. |
-| Full and light users | Full users create projects, edit content, record test outcomes and capture baselines. Light users can read, export and comment. Administrators also manage accounts and backups. |
+| Full and light users | Full users create projects, edit content, record test outcomes, author reports and capture baselines. Light users can read, export and comment. Administrators also manage accounts and backups. |
 | Traceability | Link parents and children in one project. A test may verify multiple requirements and vice versa. A link counts toward test coverage even if the test has never run. |
 | Verification | Each result captures a procedure revision and all linked requirement revisions. Any new revision makes that evidence stale. A requirement passes only when all its linked tests have current passing results. |
 | History | Edits create full snapshots with author and time. Comments and results are append-only. Baselines freeze requirements, tests and the latest result per test. The activity view is project-specific. |
-| Export | CSV lists requirements. XLSX contains eight worksheets. Print or save a PDF specification in the browser. JSON includes every project's content, revisions, discussions, runs, baselines and member directory. |
+| Export | CSV lists requirements. XLSX contains eight worksheets. Print or save a PDF specification in the browser. Test reports also export to Word, PDF and ZIP. JSON includes every project's content, revisions, discussions, runs, baselines, test reports, attachments and member directory. |
 | Recovery | Admins can back up immediately and choose an interval and retention count. The defaults are every 24 hours and 14 copies. Only SQLite snapshots support full restore. JSON omits password hashes, server settings and operational audit data. |
 
 ## Store the project in Git

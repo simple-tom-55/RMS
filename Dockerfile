@@ -12,7 +12,7 @@ WORKDIR /srv/app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4310 DATA_DIR=/var/lib/rms
 RUN mkdir -p /var/lib/rms && chown node:node /var/lib/rms
 COPY --from=build /build/client/index.html /build/client/app.js /build/client/app.css /build/client/mark.svg ./client/
-COPY shared/domain.mjs shared/attributes.mjs ./shared/
+COPY shared/domain.mjs shared/attributes.mjs shared/reports.mjs ./shared/
 COPY server ./server
 COPY THIRD-PARTY.md ./
 USER node

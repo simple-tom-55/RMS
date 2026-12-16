@@ -6,23 +6,53 @@ const key = 'rms-demo-v1';
 let inMemory, volatile = false;
 export async function api() { throw Error('This action requires the self-hosted server.'); }
 
+// Recreate the shape of the previous sample for an exact comparison. Only an
+// untouched demo may be replaced with fictional procedure and execution links.
+function beforeTestFields(sample) {
+  const prior=structuredClone(sample);
+  // Before saved reports the final sample action was a comment on ATL-T003.
+  prior.history.pop();
+  prior.version--;
+  delete prior.reports;
+  delete prior.reportFiles;
+  for(const item of [...prior.projects,...prior.history.map(entry=>entry.snapshot)]) {
+    delete item.testAttributes;
+    delete item.runAttributes;
+    if(item.steps) delete item.attributes;
+  }
+  for(const entry of prior.history) if(entry.snapshot.steps) delete entry.attributeDefinitions;
+  for(const scope of [prior,...prior.baselines]) {
+    delete scope.testAttributeDefinitions;
+    delete scope.runAttributeDefinitions;
+    for(const test of scope.tests) delete test.attributes;
+    for(const run of scope.runs) {
+      delete run.attributes;
+      delete run.attributeDefinitions;
+    }
+  }
+  return prior;
+}
+
 function upgradeAtlas(state) {
   const atlas=state.projects?.[0];
-  if(state.schema!==1||atlas?.id!=='ATL'||atlas.attributes||state.version<90||
-    state.requirements.some(r=>r.projectId==='ATL'&&r.attributes)) return state;
+  if(state.schema!==1||atlas?.id!=='ATL'||atlas.testAttributes||atlas.runAttributes||state.version<90) return state;
+  if(atlas.attributes&&state.version!==96) return state;
 
   // The original 90-action demo created Atlas exactly 30 days before opening.
   // Match its immutable history before touching any previously saved workspace.
   const start=Date.parse(atlas.createdAt);
   if(!Number.isFinite(start)) return state;
   const sample=seedState(start+30*86400000);
-  const fields=sample.projects[0].attributes;
-  const history=sample.history.filter(h=>h.itemId!=='ATL'||h.revision===1);
+  const prior=beforeTestFields(sample);
+  if(atlas.attributes) return JSON.stringify(state)===JSON.stringify(prior)?sample:state;
+  if(state.requirements.some(r=>r.projectId==='ATL'&&r.attributes)) return state;
+  const fields=prior.projects[0].attributes;
+  const history=prior.history.filter(h=>h.itemId!=='ATL'||h.revision===1);
   const original=value=>JSON.stringify(value,(key,v)=>key==='attributes'||key==='attributeDefinitions'?undefined:v);
   if(JSON.stringify(atlas)!==JSON.stringify(history[0].snapshot)||
     JSON.stringify(state.history.slice(0,history.length))!==original(history)) return state;
-  const previous={...sample,version:sample.version-fields.length,history,
-    projects:[history[0].snapshot,...sample.projects.slice(1)]};
+  const previous={...prior,version:prior.version-fields.length,history,
+    projects:[history[0].snapshot,...prior.projects.slice(1)]};
   if(JSON.stringify(state)===original(previous)) return sample;
 
   // Edited demos receive definitions only. Never rewrite a saved requirement,

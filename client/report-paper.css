@@ -1,0 +1,102 @@
+.test-paper {
+  --paper-link:#4143b4;
+  --paper-rule:#dce2eb;
+  --paper-muted:#52637c;
+  max-width:950px;
+  min-width:0;
+  margin:0 auto;
+  padding:clamp(18px,4.2vw,54px);
+  background:#fff;
+  border:1px solid var(--paper-rule);
+  border-radius:12px;
+  box-shadow:var(--shadow);
+  color:#28354b;
+  overflow-wrap:anywhere;
+  line-height:1.58;
+  container-type:inline-size;
+}
+.test-paper :is(dl,dd,figure,p){margin:0}
+.test-paper :is(p,dd,td){white-space:pre-wrap}
+.test-paper a,.test-paper .paper-id{color:var(--paper-link);text-underline-offset:3px}
+.test-paper .paper-id{font:600 .93em/1.45 ui-monospace,monospace;text-decoration:none;text-align:left}
+.test-paper .paper-id:hover{text-decoration:underline}
+.test-paper .paper-line{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 12px}
+.test-paper .paper-mast>.paper-line{
+  color:var(--paper-link);font-weight:650;font-size:.82em;letter-spacing:.08em;text-transform:uppercase;
+}
+.test-paper .paper-mast h1{margin:.46em 0 .23em;font-size:clamp(24px,3.2vw,34px);line-height:1.17;letter-spacing:-.03em}
+.test-paper .paper-meta{font-size:.92em;color:var(--paper-muted)}
+.test-paper dl.paper-counts{
+  display:grid;grid-template-columns:repeat(4,1fr);margin-top:1.6em;padding:1.15em 0;
+  border-top:2px solid var(--paper-link);border-bottom:1px solid var(--paper-rule);
+}
+.test-paper .paper-counts>div{display:flex;flex-direction:column-reverse;gap:3px}
+.test-paper .paper-counts>div+div{padding-left:12%;border-left:1px solid var(--paper-rule)}
+.test-paper .paper-counts dt{font-size:.92em;color:var(--paper-muted);font-weight:550}
+.test-paper .paper-counts dd{font-size:1.7em;line-height:1.1;font-weight:650;font-variant-numeric:tabular-nums}
+.test-paper .paper-counts>div:nth-child(2) dd{color:#057456}
+.test-paper .paper-counts>div:nth-child(3) dd{color:#b72c43}
+.test-paper .paper-counts>div:nth-child(4) dd{color:#8d590c}
+.test-paper h2{font-size:1.36em;margin:1.65em 0 .45em}
+.test-paper h3{font-size:1.14em;margin:1.25em 0 .47em}
+.test-paper h4{font-size:.98em;margin:1.15em 0 .22em}
+.test-paper table{table-layout:fixed;width:100%;margin:1em 0;border-collapse:collapse;font-size:.95em;text-align:left}
+.test-paper :is(td,th){vertical-align:top;border-bottom:1px solid var(--paper-rule);padding:.78em .85em}
+.test-paper thead th{background:#f4f6fa;color:#43516b;font-size:.92em;font-weight:600;border-top:1px solid var(--paper-rule)}
+.test-paper .paper-trace th:first-child{width:62%}
+.test-paper .paper-trace td:first-child .paper-id{margin-right:.38em}
+.test-paper .paper-trace p{margin:.4em 0 0}
+.test-paper .paper-match{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.35em}
+.test-paper .paper-match+.paper-match{padding-top:.65em;margin-top:.65em;border-top:1px dashed var(--paper-rule)}
+.test-paper .paper-match .paper-meta{display:block}
+.test-paper .paper-run{margin-top:1.25em}
+.test-paper .paper-run+.paper-run{margin-top:1.75em;padding-top:1.75em;border-top:1px solid #aebad0}
+.test-paper .paper-run-head h3{margin:0}
+.test-paper .paper-run-head .paper-meta{margin:.28em 0 .45em}
+.test-paper .paper-refs{display:flex;gap:.2em .85em;flex-wrap:wrap;align-items:baseline;font-size:.95em}
+.test-paper .paper-steps :first-child:is(td,th){width:4.5em}
+.test-paper .paper-steps th[scope="row"]{font-weight:550;text-align:center;color:var(--paper-muted)}
+.test-paper .paper-fields dl>div{display:grid;grid-template-columns:minmax(110px,24%) 1fr;gap:0 12px;margin-bottom:.23em}
+.test-paper .paper-fields dt{color:var(--paper-muted)}
+.test-paper figure{margin-top:1.3em}
+.test-paper figure img{max-width:100%;height:auto;max-height:75vh;object-fit:contain;margin:auto;border:1px solid var(--paper-rule)}
+.test-paper figcaption{margin-top:.58em;color:var(--paper-muted);font-size:.95em}
+.test-paper .paper-pdf{border-top:1px solid var(--paper-rule);padding:.8em 0}
+.test-paper .paper-pdf p,.test-paper figcaption p{margin:.2em 0 0}
+.test-paper a[download] svg{display:inline;vertical-align:middle;margin-right:.34em}
+.test-paper .paper-print{display:none}
+@media screen {
+  @container (max-width:560px) {
+    .test-paper .paper-trace,.test-paper .paper-trace :is(tbody,tr,td){display:block}
+    .test-paper .paper-trace thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+    .test-paper .paper-trace tbody{border-top:1px solid var(--paper-rule)}
+    .test-paper .paper-trace td:first-child{border-bottom:none;padding-bottom:.4em}
+    .test-paper .paper-trace td:last-child{padding-top:.25em}
+    .test-paper .paper-match>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.75em}
+    .test-paper .paper-fields dl>div{display:block;margin-bottom:.5em}
+    .test-paper .paper-fields dt{font-size:.88em}
+    .test-paper :is(td,th){padding:.64em .3em}
+    .test-paper .paper-steps th:first-child{width:3em}
+    .test-paper .paper-counts dt{font-size:.83em}
+    .test-paper .paper-counts dd{font-size:1.45em}
+  }
+}
+@media print {
+  .rms-report .test-paper{
+    background:white;box-shadow:none;border:none;max-width:none;padding:0;container-type:normal;
+    font-size:10pt;line-height:1.4;orphans:3;widows:3;
+  }
+  .rms-report .test-paper .paper-screen{display:none}
+  .rms-report .test-paper .paper-print{display:inline}
+  .rms-report .test-paper .paper-mast h1{font-size:22pt}
+  .rms-report .test-paper :is(.paper-mast,.paper-run-head,.paper-match,.paper-pdf,figure,tr){break-inside:avoid}
+  .rms-report .test-paper :is(h2,h3,h4,.paper-run-head,.paper-meta,thead){break-after:avoid}
+  .rms-report .test-paper .paper-counts{margin-top:4mm;padding:3mm 0}
+  .rms-report .test-paper h2{font-size:14pt;margin:6mm 0 2mm}
+  .rms-report .test-paper h4{margin:3mm 0 1mm}
+  .rms-report .test-paper .paper-run+.paper-run{margin-top:5mm;padding-top:5mm}
+  .rms-report .test-paper :is(td,th){padding:2mm}
+  .rms-report .test-paper .badge{font-size:9pt;background:none;padding:0}
+  .rms-report .test-paper figure img{max-height:165mm}
+  .rms-report .test-paper a.paper-id{text-decoration:underline}
+}

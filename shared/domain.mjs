@@ -1,7 +1,8 @@
 // One set of rules for the server and the standalone demo. Inputs and results are
 // JSON values. Each successful transition appends to the audit trail and replaces
 // only the collections it edits. Never trust identity or timestamps from actions.
-import {safeLink} from './attributes.mjs';
+import {definitionKey, definitionsFor, safeLink, safeS3} from './attributes.mjs';
+import {saveReport} from './reports.mjs';
 
 export function emptyState() {
   return {
@@ -78,7 +79,12 @@ function projectFields(state, input) {
   check(!state.projects.some(project => project.id === prefix),
     'That project prefix is already in use.');
   uniqueName(state.projects, name);
-  return {id: prefix, name, prefix, description: text(input.description, 'a description')};
+  const project = {id: prefix, name, prefix, description: text(input.description, 'a description')};
+  return {
+    ...project,
+    testAttributes: definitionsFor(project, 'test'),
+    runAttributes: definitionsFor(project, 'run'),
+  };
 }
 
 function line(value, label, max) {
@@ -87,7 +93,7 @@ function line(value, label, max) {
   return result;
 }
 
-function choiceOptions(state, project, field, input) {
+function choiceOptions(state, project, scope, field, input) {
   check(Array.isArray(input) && input.length > 0 && input.length <= 100,
     'Provide 1–100 choices for this attribute.');
   const existing = field?.options ?? [];
@@ -95,9 +101,10 @@ function choiceOptions(state, project, field, input) {
   // acquire another meaning, even after its last current value was cleared.
   let sequence = Math.max(0, ...existing.map(option => Number(option.id.slice(1))));
   if (field) {
+    const key = definitionKey(scope);
     for (const entry of state.history) {
       if (entry.itemId !== project.id) continue;
-      const prior = entry.snapshot.attributes?.find(d => d.id === field.id);
+      const prior = entry.snapshot[key]?.find(d => d.id === field.id);
       for (const option of prior?.options ?? []) sequence = Math.max(sequence, Number(option.id.slice(1)));
     }
   }
@@ -111,13 +118,15 @@ function choiceOptions(state, project, field, input) {
     labels.add(label.toLowerCase());
     return {id, label};
   });
-  if (field && existing.some(option => !ids.has(option.id))) {
-    for (const requirement of state.requirements) {
-      if (requirement.projectId !== project.id) continue;
-      const current = requirement.attributes?.[field.id];
+  // Run evidence is immutable and resolves its own historical labels. Choices
+  // removed from future runs remain readable on all earlier results.
+  if (scope !== 'run' && field && existing.some(option => !ids.has(option.id))) {
+    for (const record of scope === 'test' ? state.tests : state.requirements) {
+      if (record.projectId !== project.id) continue;
+      const current = record.attributes?.[field.id];
       if (!current) continue;
       check([].concat(current).every(id => ids.has(id)),
-        `A choice is still in use on ${requirement.id}. Reassign or clear it before removing it.`);
+        `A choice is still in use on ${record.id}. Reassign or clear it before removing it.`);
     }
   }
   return options;
@@ -125,7 +134,9 @@ function choiceOptions(state, project, field, input) {
 
 function saveAttribute(state, action, actor, now) {
   const project = lookup(state.projects, action.projectId, 'project');
-  const definitions = project.attributes ?? [];
+  const {scope = 'requirement'} = action;
+  const key = definitionKey(scope);
+  const definitions = definitionsFor(project, scope);
   const previous = action.id === undefined ? null : lookup(definitions, action.id, 'attribute in this project');
   const input = object(action.data, 'attribute details');
   const {name, kind, options = [], archived = false} = {...previous, ...input};
@@ -135,17 +146,18 @@ function saveAttribute(state, action, actor, now) {
   check(!previous || previous.kind === kind, 'An existing attribute cannot change type. Create a new attribute instead.');
   check(typeof archived === 'boolean', 'Choose whether to archive the attribute.');
   check(archived || definitions.filter(d => d !== previous && !d.archived).length < 64,
-    'A project can have up to 64 active attributes. Archive an unused attribute first.');
+    'A project can have up to 64 active attributes per record type. Archive an unused attribute first.');
   const choice = kind === 'single' || kind === 'multi';
   check(choice || (Array.isArray(options) && !options.length), 'Only choice attributes accept options.');
+  const prefix = {requirement:'-A', test:'-TA', run:'-RA'}[scope];
   const field = {
-    id: previous?.id ?? project.id + '-A' + String(definitions.length + 1).padStart(3, '0'),
-    name: cleanName, kind, options: choice ? choiceOptions(state, project, previous, options) : [], archived,
+    id: previous?.id ?? project.id + prefix + String(definitions.length + 1).padStart(3, '0'),
+    name: cleanName, kind, options: choice ? choiceOptions(state, project, scope, previous, options) : [], archived,
   };
   check(JSON.stringify(field) !== JSON.stringify(previous), 'Make a change before saving this attribute.');
   const updated = {
     ...project,
-    attributes: previous ? definitions.map(d => d === previous ? field : d) : [...definitions, field],
+    [key]: previous ? definitions.map(d => d === previous ? field : d) : [...definitions, field],
     revision: (project.revision ?? 1) + 1, updatedAt: now, updatedBy: actor.id,
   };
   return {
@@ -178,17 +190,18 @@ function attributeValue(field, raw) {
   const value = text(raw, name, 4000);
   if (!value) return undefined;
   if (kind === 'single') return lookup(options, value, `choice for ${name}`).id;
-  if (kind === 'url') check(safeLink(value), `Enter an absolute http:// or https:// link without credentials for ${name}.`);
+  if (kind === 'url') check(safeLink(value) || safeS3(value),
+    `Enter an HTTP or HTTPS link or an s3:// location without credentials for ${name}.`);
   return value;
 }
 
-function attributeValues(project, input, previous = {}) {
+function attributeValues(fields, input, previous = {}) {
   const values = {...previous};
   if (input === undefined) return values;
-  const definitions = new Map((project.attributes ?? []).map(field => [field.id, field]));
+  const definitions = new Map(fields.map(field => [field.id, field]));
   for (const [id, raw] of Object.entries(object(input, 'attribute values'))) {
     const field = definitions.get(id);
-    check(field, 'Use only attributes from this project.');
+    check(field, 'Use only attributes for this record type in this project.');
     const value = attributeValue(field, raw);
     if (JSON.stringify(previous[id]) === JSON.stringify(value)) continue;
     check(!field.archived, `Restore the archived attribute ${field.name} before changing its value.`);
@@ -200,22 +213,27 @@ function attributeValues(project, input, previous = {}) {
 
 function setAttributeValues(state, action, actor, now) {
   const project = lookup(state.projects, action.projectId, 'project');
-  const field = lookup(project.attributes ?? [], action.id, 'attribute in this project');
+  const {scope = 'requirement'} = action;
+  check(scope !== 'run', 'Test results are append-only. Record a new result instead.');
+  const definitions = definitionsFor(project, scope);
+  const collection = scope === 'test' ? 'tests' : 'requirements';
+  const label = scope === 'test' ? 'test case' : 'requirement';
+  const field = lookup(definitions, action.id, 'attribute in this project');
   check(!field.archived, 'Restore this archived attribute before changing its values.');
   const value = attributeValue(field, action.value);
-  check(Array.isArray(action.targets) && action.targets.length, 'Select one or more requirements.');
+  check(Array.isArray(action.targets) && action.targets.length, `Select one or more ${label}s.`);
   const revisions = new Map();
   for (const target of action.targets) {
-    object(target, 'requirement selection');
-    check(!revisions.has(target.id), 'Select each requirement only once.');
+    object(target, label + ' selection');
+    check(!revisions.has(target.id), `Select each ${label} only once.`);
     revisions.set(target.id, target.revision);
   }
   // Build the new collections privately. A stale or invalid target discards
   // the entire operation, even if that target already had the desired value.
   const history = state.history.slice();
-  const requirements = state.requirements.map(item => {
+  const items = state[collection].map(item => {
     if (!revisions.has(item.id)) return item;
-    check(item.projectId === project.id, 'Select only requirements in this project.');
+    check(item.projectId === project.id, `Select only ${label}s in this project.`);
     check(item.revision === revisions.get(item.id), `${item.id} has changed. Refresh and review the latest revision.`);
     revisions.delete(item.id);
     if (JSON.stringify(item.attributes?.[field.id]) === JSON.stringify(value)) return item;
@@ -223,12 +241,12 @@ function setAttributeValues(state, action, actor, now) {
     if (value === undefined) delete attributes[field.id];
     else attributes[field.id] = structuredClone(value);
     const updated = {...item, attributes, revision: item.revision + 1, updatedBy: actor.id, updatedAt: now};
-    history.push(revisionEntry(updated, actor, now, project.attributes));
+    history.push(revisionEntry(updated, actor, now, definitions));
     return updated;
   });
-  check(!revisions.size, 'A selected requirement was not found in this project.');
-  check(history.length !== state.history.length, 'All selected requirements already have this value.');
-  return {requirements, history};
+  check(!revisions.size, `A selected ${label} was not found in this project.`);
+  check(history.length !== state.history.length, `All selected ${label}s already have this value.`);
+  return {[collection]: items, history};
 }
 
 function requirementFields(requirements, input, id) {
@@ -307,10 +325,9 @@ function saveItem(state, action, actor, users, now) {
     ownerId,
     ...(isTest ? testFields(requirements, input) : requirementFields(requirements, input, id)),
   };
-  if (!isTest) {
-    const values = attributeValues(project, input.attributes, previous?.attributes);
-    if (previous?.attributes || Object.keys(values).length) fields.attributes = values;
-  }
+  const definitions = definitionsFor(project, isTest ? 'test' : 'requirement');
+  const values = attributeValues(definitions, input.attributes, previous?.attributes);
+  if (previous?.attributes || Object.keys(values).length) fields.attributes = values;
   check(!previous || Object.keys(fields).some(key => JSON.stringify(fields[key]) !== JSON.stringify(previous[key])),
     'Make a change before saving a new revision.');
 
@@ -323,7 +340,7 @@ function saveItem(state, action, actor, users, now) {
   const items = previous ? records.map(record => record === previous ? item : record) : [...records, item];
   return {
     [collection]: items,
-    history: [...state.history, revisionEntry(item, actor, now, isTest ? null : project.attributes ?? [])],
+    history: [...state.history, revisionEntry(item, actor, now, definitions)],
   };
 }
 
@@ -350,11 +367,17 @@ function recordRun(state, action, actor, now) {
   const test = lookup(state.tests, action.testId, 'test case');
   check(isCurrent(state, test, action),
     'The procedure or a linked requirement changed. Refresh and check the current revisions before recording a result.');
+  // Derive the project and definitions from the verified procedure. A new
+  // execution starts blank and never carries over evidence from another run.
+  const project = lookup(state.projects, test.projectId, 'project');
+  const definitions = definitionsFor(project, 'run');
   return {
     id: 'run-' + (state.runs.length + 1), testId: test.id,
     testRevision: test.revision, requirementRevisions: {...action.requirementRevisions},
     result: oneOf(action.result, 'a result', ['Passed', 'Failed', 'Blocked']),
     notes: text(action.notes, 'test notes'), authorId: actor.id, createdAt: now,
+    attributes: attributeValues(definitions, action.attributes),
+    attributeDefinitions: structuredClone(definitions),
   };
 }
 
@@ -378,7 +401,8 @@ export function requirementStatus(state, req) {
 }
 
 function captureBaseline(state, action, actor, now) {
-  const {id: projectId, attributes = []} = lookup(state.projects, action.projectId, 'project');
+  const project = lookup(state.projects, action.projectId, 'project');
+  const projectId = project.id;
   const inProject = record => record.projectId === projectId;
   const name = text(action.name, 'a baseline name', 100, true);
   uniqueName(state.baselines.filter(inProject), name);
@@ -390,7 +414,10 @@ function captureBaseline(state, action, actor, now) {
   return structuredClone({
     id: 'baseline-' + (state.baselines.length + 1), projectId, name,
     description: text(action.description, 'a description'), createdAt: now, createdBy: actor.id,
-    requirements, tests, runs, attributeDefinitions: attributes,
+    requirements, tests, runs,
+    attributeDefinitions: definitionsFor(project),
+    testAttributeDefinitions: definitionsFor(project, 'test'),
+    runAttributeDefinitions: definitionsFor(project, 'run'),
   });
 }
 
@@ -436,6 +463,13 @@ export function applyAction(state, action, actorUser, users, now = new Date().to
     case 'run':
       next.runs = [...state.runs, recordRun(state, action, actor, now)];
       break;
+    case 'saveReport': {
+      const {report, reports, reportFiles} = saveReport(state, action, actor, now);
+      next.reports = reports;
+      next.reportFiles = reportFiles;
+      next.history = [...state.history, revisionEntry(report, actor, now)];
+      break;
+    }
     case 'baseline':
       next.baselines = [...state.baselines, captureBaseline(state, action, actor, now)];
       break;

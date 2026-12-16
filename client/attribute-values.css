@@ -7,6 +7,7 @@
   overflow-wrap: anywhere;
 }
 .rms-attribute-fields h3 { font-size: 14px; margin-bottom: -2px; }
+.rms-attribute-fields h3 + small { display: block; margin-top: 6px; }
 .rms-attribute-fields .field small { font-size: 12px; }
 .rms-attribute-fields input[type=url] {
   font: 13px/1.45 ui-monospace, "SFMono-Regular", Consolas, monospace;
@@ -67,6 +68,23 @@ fieldset.rms-attribute-checks {
 .rms-attribute-link svg { margin-top: 3px; }
 .rms-attribute-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .rms-attribute-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rms-attribute-s3 {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  align-items: baseline;
+}
+.rms-attribute-s3 bdi {
+  font: 12.5px/1.55 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+  -webkit-user-select: all;
+  min-width: 0;
+}
+.rms-attribute-s3 .link, .rms-attribute-s3 [role=status] { font-size: 12px; }
+.rms-attribute-s3 [role=status] { color: var(--muted); }
 .rms-attribute-details h3 { font-size: 13px; }
 .rms-attribute-details dl { margin: 11px 0 0; font-size: 13px; }
 .rms-attribute-details dl > div {

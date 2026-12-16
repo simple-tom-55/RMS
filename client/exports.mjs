@@ -1,6 +1,6 @@
 import { requirementStatus, testStatus } from '../shared/domain.mjs';
 import { requirementGroups } from '../shared/hierarchy.mjs';
-import { attributeText } from '../shared/attributes.mjs';
+import { attributeText, definitionsFor } from '../shared/attributes.mjs';
 
 // Files are assembled in the browser. No source data leaves this tab.
 const utf8 = new TextEncoder();
@@ -16,7 +16,7 @@ export function csvText(rows) {
   return '\uFEFF' + rows.map(row => row.map(field).join(',')).join('\r\n') + '\r\n';
 }
 
-// A small ZIP writer for the fixed set of UTF-8 XML files inside an XLSX.
+// Small ZIP writer for Office documents and their original evidence files.
 // STORE mode avoids shipping a compression dependency to air-gapped browsers.
 function checksum(bytes) {
   let crc = 0xffffffff;
@@ -27,15 +27,16 @@ function checksum(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function archive(files) {
+export function archive(files, mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
   const headers = [], directory = [];
   let offset = 0, directoryBytes = 0;
   for (const [path, data] of Object.entries(files)) {
     const name = utf8.encode(path);
-    const body = utf8.encode(data);
+    const body = data instanceof Uint8Array ? data : utf8.encode(data);
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true); // Extract with ZIP 2.0
+    local.setUint16(6, 0x800, true); // UTF-8 filenames
     local.setUint16(12, 33, true); // Minimum DOS date, Jan 1 1980
     local.setUint32(14, checksum(body), true);
     local.setUint32(18, body.length, true);
@@ -52,16 +53,15 @@ function archive(files) {
     directoryBytes += record.byteLength + name.length;
     offset += local.byteLength + name.length + body.length;
   }
-  if (offset + directoryBytes > 0xffffffff) throw Error('Workbook is too large. Export JSON instead.');
+  if (offset + directoryBytes > 0xffffffff || directory.length / 2 > 65535)
+    throw Error('Archive is too large. Export JSON instead.');
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, headers.length / 3, true);
   end.setUint16(10, headers.length / 3, true);
   end.setUint32(12, directoryBytes, true);
   end.setUint32(16, offset, true);
-  return new Blob([...headers, ...directory, end], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  });
+  return new Blob([...headers, ...directory, end], { type: mime });
 }
 
 const sheetNS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -191,7 +191,9 @@ function projectData(state, projectId, users) {
     ...tests.map(t => [t.id, testStatus(state, t)])
   ]);
   return {
-    project, attributes: project.attributes ?? [], outline, tests, links, status, runs, latest,
+    project, attributes: definitionsFor(project, 'requirement'),
+    testAttributes: definitionsFor(project, 'test'), runAttributes: definitionsFor(project, 'run'),
+    outline, tests, links, status, runs, latest,
     name: id => names.get(id) ?? (id || 'Unassigned'),
     comments: state.comments.filter(c => itemIds.has(c.itemId)),
     history: state.history.filter(h => itemIds.has(h.itemId)),
@@ -201,6 +203,8 @@ function projectData(state, projectId, users) {
 
 const fieldLabel = field => field.name + (field.archived ? ' [archived]' : '');
 const fieldHeader = field => (field.archived ? 'Archived attribute · ' : 'Attribute · ') + field.name;
+const widthsFor = fields => fields.map(f => f.kind === 'url' ? 48 : f.kind === 'single' ? 28 : 36);
+const revisionList = run => Object.entries(run.requirementRevisions).map(([id, rev]) => id + ' v' + rev).join(', ');
 
 function requirementRows({ outline, links, name, status, attributes }) {
   return [
@@ -216,10 +220,12 @@ function requirementRows({ outline, links, name, status, attributes }) {
 }
 
 // Align columns by permanent ID. Project revisions show the options available
-// at the time. Requirement revisions use the saved labels even after renames.
-function historicalFields({ snapshot, attributeDefinitions }, attributes) {
-  const projectRevision = Array.isArray(snapshot.attributes);
-  const saved = projectRevision ? snapshot.attributes : attributeDefinitions ?? attributes;
+// at the time. Item revisions use the saved labels even after renames.
+function historicalFields({ snapshot, attributeDefinitions }, attributes, projectId) {
+  const projectRevision = snapshot.id === projectId;
+  const saved = projectRevision
+    ? [snapshot.attributes, snapshot.testAttributes, snapshot.runAttributes].filter(Array.isArray).flat()
+    : attributeDefinitions ?? attributes;
   const byId = new Map(saved.map(field => [field.id, field]));
   return attributes.map(current => {
     const field = byId.get(current.id);
@@ -232,9 +238,25 @@ function historicalFields({ snapshot, attributeDefinitions }, attributes) {
   });
 }
 
+// A rename must not turn a machine-readable URI or execution ID into a caption.
+// Put the original field names in their own cell and keep each value intact.
+function runFields(run, definitions) {
+  const byId = new Map((run.attributeDefinitions ?? definitions).map(field => [field.id, field]));
+  const renamed = [];
+  const values = definitions.map(column => {
+    const field = byId.get(column.id);
+    if (!field) return '';
+    const value = attributeText(field, run.attributes?.[field.id]);
+    if (value && field.name !== column.name) renamed.push(column.name + ' ← ' + field.name);
+    return value;
+  });
+  return [...values, renamed.join('\n')];
+}
+
 function tables(data) {
-  const { outline, tests, runs, latest, links, comments, history, baselines, name, status, attributes } = data;
-  const fieldWidths = attributes.map(field => field.kind === 'url' ? 48 : field.kind === 'single' ? 28 : 36);
+  const { project, outline, tests, runs, latest, links, comments, history, baselines, name, status,
+    attributes, testAttributes, runAttributes } = data;
+  const historyFields = [...attributes, ...testAttributes, ...runAttributes];
   const lowerTier = outline.some(({level}) => level === 'Legacy descendant') ? 'Descendant' : 'Level 2';
   // An explicit test target keeps direct parent evidence separate from its
   // children's. Repeat the root for filtering and include untested records.
@@ -249,7 +271,7 @@ function tables(data) {
   });
   return [
     {
-      name: 'Requirements', widths: [17, 36, 66, 21, 17, 14, 24, 20, 16, 28, 17, 14, 42, 30, 24, 30, 24, 16, ...fieldWidths],
+      name: 'Requirements', widths: [17, 36, 66, 21, 17, 14, 24, 20, 16, 28, 17, 14, 42, 30, 24, 30, 24, 16, ...widthsFor(attributes)],
       rows: requirementRows(data)
     },
     {
@@ -262,12 +284,13 @@ function tables(data) {
       ]
     },
     {
-      name: 'Test cases', widths: [17, 40, 38, 17, 22, 14, 48, 30, 24, 30, 24, 16],
+      name: 'Test cases', widths: [17, 40, 38, 17, 22, 14, 48, 30, 24, 30, 24, 16, ...widthsFor(testAttributes)],
       rows: [
         ['Test ID', 'Title', 'Requirements', 'Status', 'Owner', 'Revision', 'Preconditions', 'Updated (UTC)',
-          'Updated by', 'Created (UTC)', 'Created by', 'Owner ID'],
+          'Updated by', 'Created (UTC)', 'Created by', 'Owner ID', ...testAttributes.map(fieldHeader)],
         ...tests.map(t => [t.id, t.title, t.requirementIds.join(', '), status.get(t.id), name(t.ownerId), t.revision,
-          t.preconditions, t.updatedAt, name(t.updatedBy), t.createdAt, name(t.createdBy), t.ownerId])
+          t.preconditions, t.updatedAt, name(t.updatedBy), t.createdAt, name(t.createdBy), t.ownerId,
+          ...testAttributes.map(field => attributeText(field, t.attributes?.[field.id]))])
       ]
     },
     {
@@ -278,12 +301,13 @@ function tables(data) {
       ]
     },
     {
-      name: 'Runs', widths: [24, 17, 17, 15, 43, 54, 22, 30],
+      name: 'Runs', widths: [24, 17, 17, 15, 43, 54, 22, 30, 21, ...widthsFor(runAttributes), 42],
       rows: [
-        ['Run ID', 'Test ID', 'Test revision', 'Result', 'Requirement revisions', 'Notes', 'Run by', 'Run at (UTC)'],
-        ...runs.map(r => [r.id, r.testId, r.testRevision, r.result,
-          Object.entries(r.requirementRevisions).map(([id, rev]) => id + ' v' + rev).join(', '),
-          r.notes, name(r.authorId), r.createdAt])
+        ['Run ID', 'Test ID', 'Test revision', 'Result', 'Requirement revisions', 'Notes', 'Run by', 'Run at (UTC)',
+          'Evidence status', ...runAttributes.map(fieldHeader), 'Renamed fields (current ← original)'],
+        ...runs.map(r => [r.id, r.testId, r.testRevision, r.result, revisionList(r), r.notes, name(r.authorId), r.createdAt,
+          latest.get(r.testId) !== r ? 'Superseded' : status.get(r.testId) === 'Stale' ? 'Stale' : 'Current',
+          ...runFields(r, runAttributes)])
       ]
     },
     {
@@ -294,14 +318,15 @@ function tables(data) {
       ]
     },
     {
-      name: 'Revision history', widths: [18, 14, 40, 60, 16, 24, 30, 18, 36, ...fieldWidths],
+      name: 'Revision history', widths: [18, 14, 40, 60, 16, 24, 30, 18, 36, ...widthsFor(historyFields)],
       rows: [
         ['Item ID', 'Revision', 'Title', 'Statement or preconditions', 'Status', 'Author', 'Saved (UTC)', 'Parent ID', 'Requirement IDs',
-          ...attributes.map(fieldHeader)],
+          ...attributes.map(fieldHeader), ...testAttributes.map(f => 'Test case · ' + fieldLabel(f)),
+          ...runAttributes.map(f => 'Result field · ' + fieldLabel(f))],
         ...history.map(entry => {
           const { itemId, revision, snapshot: s, authorId, createdAt } = entry;
           return [itemId, revision, s.title ?? s.name, s.statement ?? s.preconditions ?? s.description, s.status,
-            name(authorId), createdAt, s.parentId, s.requirementIds?.join(', '), ...historicalFields(entry, attributes)];
+            name(authorId), createdAt, s.parentId, s.requirementIds?.join(', '), ...historicalFields(entry, historyFields, project.id)];
         })
       ]
     },
@@ -335,7 +360,7 @@ export function exportFile(format, state, projectId, users, timestamp = new Date
 }
 
 // Use text nodes throughout. Requirement text and notes are never interpreted as HTML.
-function printSpecification({ project, attributes, outline, tests, links, status, name, latest }) {
+function printSpecification({ project, attributes, testAttributes, runAttributes, outline, tests, links, status, name, latest }) {
   const element = (parent, tag, text, className) => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -365,6 +390,13 @@ function printSpecification({ project, attributes, outline, tests, links, status
     element(line, 'strong', label + '   ');
     line.append(String(value));
   }
+  function printAttributes(article, item, definitions) {
+    for (const field of definitions) {
+      const raw = item.attributes?.[field.id];
+      const value = attributeText(field, raw);
+      if (value) detail(article, fieldLabel(field), Array.isArray(raw) ? '\n• ' + value.replaceAll('\n', '\n• ') : value);
+    }
+  }
   element(report, 'h2', 'Requirements');
   if (!outline.length) element(report, 'p', 'No requirements recorded.');
   for (const {root, record:req, level} of outline) {
@@ -375,18 +407,14 @@ function printSpecification({ project, attributes, outline, tests, links, status
     detail(article, 'Owner', name(req.ownerId));
     detail(article, 'Parent', req.parentId);
     detail(article, 'Verification', [status.get(req.id), ...links.get(req.id)].join('   ·   '));
-    for (const field of attributes) {
-      const raw = req.attributes?.[field.id];
-      const value = attributeText(field, raw);
-      if (!value) continue;
-      detail(article, fieldLabel(field), Array.isArray(raw) ? '\n• ' + value.replaceAll('\n', '\n• ') : value);
-    }
+    printAttributes(article, req, attributes);
   }
   if (tests.length) element(report, 'h2', 'Test procedures', 'rms-new-page');
   for (const test of tests) {
     const article = itemHeader(test, [status.get(test.id)]);
     detail(article, 'Owner', name(test.ownerId));
     detail(article, 'Requirements', test.requirementIds.join(', ') || 'None linked');
+    printAttributes(article, test, testAttributes);
     detail(article, 'Preconditions', test.preconditions);
     const steps = element(article, 'ol');
     for (const { action, expected } of test.steps) {
@@ -395,8 +423,11 @@ function printSpecification({ project, attributes, outline, tests, links, status
     }
     const run = latest.get(test.id);
     if (run) {
-      detail(article, 'Last run', [run.result, 'v' + run.testRevision, name(run.authorId), run.createdAt].join('   ·   '));
+      const label = status.get(test.id) === 'Stale' ? 'Last run (stale)' : 'Last run';
+      detail(article, label, [run.id, run.result, 'Test v' + run.testRevision, name(run.authorId), run.createdAt].join('   ·   '));
+      detail(article, 'Requirements tested', revisionList(run) || 'None linked');
       detail(article, 'Notes', run.notes);
+      printAttributes(article, run, run.attributeDefinitions ?? runAttributes);
     }
   }
   // Only the report is visible in print. Keep it in the DOM through Safari’s

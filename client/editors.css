@@ -149,6 +149,8 @@
 .rms-editor-run li + li { margin-top: 10px; }
 .rms-editor-run p { white-space: pre-wrap; }
 .rms-editor-run strong { font-weight: 600; }
+.rms-editor-run .rms-attribute-details { margin-top:12px; border-top:1px solid var(--border); padding-top:12px; }
+.rms-editor-run .rms-attribute-details dl, .rms-editor-run .rms-attribute-details dl > div { margin-top:6px; }
 .rms-editor-result label {
   position: relative;
   display: flex;
