@@ -292,7 +292,7 @@ test('the default demo shows attributes in the register and the shortcut opens t
   const initial=await workspace({reset:true});
   const html=render(initial,'root');
   assert.ok(html.includes('SharePoint memo')&&html.includes('Verification method')&&html.includes('TM-014.pdf'));
-  assert.ok(html.includes('>Attributes</button>')&&!html.includes('Requirement attributes'));
+  assert.ok(html.includes('>Attributes</a>')&&!html.includes('Requirement attributes'));
   const hosted=server(initial,'root');
   assert.ok(!hosted.includes('TM-014.pdf'),'sample columns are specific to the offline demo');
   await writeAction({type:'saveAttribute',projectId:'ATL',data:{name:'Team notes',kind:'text'}},initial);

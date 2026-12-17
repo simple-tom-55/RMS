@@ -1,6 +1,6 @@
 import {AttributeValue} from './AttributeValues.jsx';
 import {activeAttributes} from './attributeView.mjs';
-import {Badge, I, Owner, useApp} from './ui.jsx';
+import {Badge, I, Owner, Link, useApp} from './ui.jsx';
 
 export function TraceSummary({legacy,items,filters,change}) {
   const parents=items.filter(r=>!r.parentId);
@@ -32,16 +32,16 @@ export function TraceSummary({legacy,items,filters,change}) {
 }
 
 function Record({item,columns}) {
-  const {openItem,project}=useApp();
+  const {project}=useApp();
   const definitions=activeAttributes(project).filter(d=>columns.includes(d.id)&&item.attributes?.[d.id]?.length);
   return <div className="matrix-record">
     <div className="matrix-heading">
-      <button onClick={()=>openItem(item.id)} className="matrix-name">
+      <Link to={{item:item.id}} className="matrix-name">
         <span className="item-id mono">{item.id}</span>
         <span>{item.title}</span>
-      </button>
-      {!!item.comments&&<button className="comment-count" aria-label={'Comments on '+item.id}
-        onClick={()=>openItem(item.id,'comments')}><I name="MessageSquare" size={13}/>{item.comments}</button>}
+      </Link>
+      {!!item.comments&&<Link className="comment-count" aria-label={'Comments on '+item.id}
+        to={{item:item.id,tab:'comments'}}><I name="MessageSquare" size={13}/>{item.comments}</Link>}
     </div>
     {columns.includes('statement')&&<p className="req-wording">{item.statement}</p>}
     {!!definitions.length&&<dl className="matrix-attributes">
@@ -55,20 +55,19 @@ function Record({item,columns}) {
 }
 
 function Tests({record}) {
-  const {openItem,canEdit,edit}=useApp();
+  const {canEdit,edit}=useApp();
   if(!record.linked.length) return canEdit?
     <button className="link matrix-new" title={'Create a test for '+record.id}
       onClick={()=>edit({kind:'test',requirementId:record.id})}><I name="Plus" size={13}/>New test</button>:
     <span className="muted">—</span>;
   return <div className="inline-ids">
-    {record.linked.map(id=><button className="mono" key={id} onClick={()=>openItem(id)}>{id}</button>)}
+    {record.linked.map(id=><Link className="mono" key={id} to={{item:id}}>{id}</Link>)}
   </div>;
 }
 
 function Verification({item}) {
-  const {openItem}=useApp();
-  return <button className="matrix-result" title={'Review verification for '+item.id}
-    onClick={()=>openItem(item.id,'links')}><Badge value={item.verification} plain/></button>;
+  return <Link className="matrix-result" title={'Review verification for '+item.id}
+    to={{item:item.id,tab:'links'}}><Badge value={item.verification} plain/></Link>;
 }
 
 function Parent({group,columns,folded,toggle}) {

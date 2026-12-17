@@ -10,6 +10,7 @@
 body,h1,h2,h3,h4,p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;padding:0;border:none;cursor:pointer;transition:color .12s,background-color .12s,border-color .12s}
+:where(a[href^="#"]){color:inherit;text-decoration:none}
 button:disabled{cursor:not-allowed;opacity:.54}
 input:not([type=checkbox]):not([type=radio]),select,textarea {
   background:#fff;width:100%;height:38px;border:1px solid #d6dbe5;border-radius:7px;padding:8px 11px;
@@ -18,7 +19,7 @@ input:not([type=checkbox]):not([type=radio]),select,textarea {
 input::placeholder,textarea::placeholder{color:#8b95a7}
 input[type=checkbox],input[type=radio]{margin:0;accent-color:var(--accent);height:15px;width:15px;flex:none}
 textarea{height:auto;resize:vertical;display:block}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible {
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible {
   outline:2px solid #736df4;outline-offset:2px;
 }
 input:not([type=checkbox]):not([type=radio]):focus-visible,select:focus-visible,textarea:focus-visible{
@@ -122,7 +123,7 @@ dialog.drawer::backdrop{background:rgb(15 25 52 / .20)}
 .topbar{position:sticky;top:0;z-index:9;padding:0 30px 0 24px;border-bottom:1px solid var(--border);gap:15px;background:white}
 .crumbs,.top-right,.quick-search,.demo-key,.search-field{display:flex;align-items:center}
 .crumbs{font-size:13px;color:var(--muted);gap:10px;padding-left:17px;border-left:1px solid var(--border);min-width:0}
-.crumbs button{max-width:24vw}
+.crumbs a{max-width:24vw}
 .crumbs strong{font-weight:550;color:#344056;white-space:nowrap}
 .crumbs svg{color:#9ca5b6}
 .top-right{margin-left:auto;gap:13px}
@@ -131,7 +132,7 @@ dialog.drawer::backdrop{background:rgb(15 25 52 / .20)}
 kbd{font:500 11px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.4px;height:19px;min-width:28px;margin-left:auto;padding:0 5px;
   background:white;border:1px solid #e1e4ee;border-radius:4px;color:#788399}
 .demo-key{font-size:12px;white-space:nowrap;font-weight:500;color:#66728a;gap:6px;padding:4px 0}
-.demo-key:hover,.crumbs button:hover{color:var(--accent)}
+.demo-key:hover,.crumbs a:hover{color:var(--accent)}
 .page{max-width:1710px;margin:auto;padding:30px clamp(24px,2.8vw,50px) 50px}
 .heading{display:flex;justify-content:space-between;gap:15px;margin-bottom:24px;flex-wrap:wrap}
 .heading>.row{gap:10px}

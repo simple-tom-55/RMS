@@ -1,9 +1,19 @@
 import { createContext, useContext, useEffect, useRef, useState, createElement } from 'react';
 import { createPortal } from 'react-dom';
 import icons from './icons.mjs';
+import { destination, plainClick, routeHash } from './navigation.mjs';
 
 export const App = createContext(null);
 export function useApp() { return useContext(App); }
+export function Link({to,href,...props}) {
+  const {route,project,page,go}=useApp();
+  const target=destination(route||{project:project?.id,page},to);
+  return <a {...props} href={href||routeHash(target)} onClick={e=>{
+    if(!plainClick(e))return;
+    e.preventDefault();
+    go(to);
+  }}/>;
+}
 export const shortDate = iso => new Date(iso).toLocaleDateString('en-US', { month:'short',day:'numeric' });
 export const dateTime = iso => new Date(iso).toLocaleString('en-US', { dateStyle:'medium', timeStyle:'short' });
 export const roleName = role => ({ admin:'Administrator', full:'Full user', light:'Light user' }[role]);

@@ -27,6 +27,8 @@ To try the demo offline, extract the ZIP and open `demo.html` in a browser. If y
 4. **Compare linked requirements.** In **Traceability**, search for **ATL-001**. Compare the Level 1 statement with its four Level 2 children. Search for **ATL-004** to isolate temperature accuracy alongside its parent and test ATL-T004. Clear the search and choose **Add child** to draft another Level 2 requirement under that parent.
 5. **Preserve and share.** Compare the project with **Baselines → Field trial 1.0**, or capture a new baseline. Print the frozen specification from its comparison dialog. From **Requirements → Export**, download an Excel workbook or a complete workspace JSON file.
 
+Use your browser’s **Back** and **Forward** buttons to revisit records and tabs. Right-click a requirement ID or title to open it in another tab or copy the link. A demo link points to a view in the recipient’s own copy of the sample data. It does not include your edits.
+
 The live demo shortcuts share the same browser storage. Downloaded copies and local previews have separate storage. Moving the file, switching browsers or using private browsing can change access to saved edits. Use **Export → Workspace JSON** to keep a copy. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements.
 
 ## Write and review two levels

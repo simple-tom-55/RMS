@@ -7,9 +7,9 @@
 .record-level{color:var(--accent);background:var(--tint);padding:4px 9px;border-radius:6px;font-size:12px;font-weight:550}
 .record p,.snapshot p,.diff{white-space:pre-wrap}
 .tabs{display:flex;gap:23px;overflow:auto;border-bottom:1px solid var(--border);margin:0 0 22px}
-.tabs button{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:550;color:var(--muted);padding:9px 0 12px;border-bottom:2px solid transparent}
-.tabs button[aria-current]{border-color:var(--accent);color:var(--accent)}
-.tabs button:hover{color:var(--accent)}
+.tabs a{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:550;color:var(--muted);padding:9px 0 12px;border-bottom:2px solid transparent}
+.tabs a[aria-current]{border-color:var(--accent);color:var(--accent)}
+.tabs a:hover{color:var(--accent)}
 .tabs b{background:#eef0f7;color:#68768c;font-size:11px;padding:0 5px;border-radius:5px}
 .stale{background:#f4edff;color:#7141aa;margin-bottom:17px}
 .record-details{gap:22px}
@@ -51,7 +51,7 @@
 .composer{margin-top:4px;border-top:1px solid var(--border);padding-top:20px;display:grid;gap:10px}
 .composer .btn{justify-self:end}
 @media(max-width:520px){
-  .tabs{gap:17px}.tabs button{font-size:12px}
+  .tabs{gap:17px}.tabs a{font-size:12px}
   .record-row{gap:6px;flex-wrap:wrap}
   .record-toolbar{gap:8px}
   .discussion small{display:block;margin:2px 0}

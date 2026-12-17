@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, useApp, I, Avatar, Brand, roleName, Field, Popover, Empty, Modal } from './ui.jsx';
+import { App, useApp, Link, I, Avatar, Brand, roleName, Field, Popover, Empty, Modal } from './ui.jsx';
 import { api, workspace, writeAction } from 'rms-transport';
+import { sections, views, labels, readRoute, destination, routeHash, parentRoute, panelDepth } from './navigation.mjs';
 import { Settings } from './Settings.jsx';
 import { Editors } from './Editors.jsx';
 import { Register, Overview, Baselines, Activity } from './Workspace.jsx';
@@ -10,13 +11,6 @@ import { searchWorkspace } from './attributeView.mjs';
 import { Reports } from './Reports.jsx';
 import { exportData } from './exports.mjs';
 
-const sections = [
-  ['overview','LayoutDashboard','Overview'],['requirements','NotebookText','Requirements'],
-  ['trace','Workflow','Traceability'],['tests','FlaskConical','Test cases'],
-  ['reports','FileCheck2','Test reports'],['baselines','Layers','Baselines'],['activity','History','Activity'],
-];
-const views=[['mine','UserRound','Assigned to me'],['review','Clock3','In review'],['gap','Link2Off','Missing tests']];
-const labels=Object.fromEntries([...sections,...views,['settings','','Settings']].map(([id,,title])=>[id,title]));
 const pages={overview:Overview,reports:Reports, activity:Activity, baselines:Baselines, settings:Settings};
 const demo=__DEMO__;
 
@@ -48,26 +42,26 @@ function ProjectMark({project}) {
   </svg></span>;
 }
 function ProfileMenu({onLogout}) {
-  const {user,users,switchUser,go}=useApp();
+  const {user,users,switchUser}=useApp();
   return <Popover align="left" above label="Account menu" className="profile" width={212} trigger={<>
     <Avatar user={user} size={32}/><span className="profile-text"><strong className="ell">{user.name}</strong><small>{roleName(user.role)}</small></span><I name="ChevronsUpDown" size={15}/></>}>
     {demo&&<><div className="eyebrow">Try a demo role</div>{users.slice(0,3).map(u=>
       <button className="option" key={u.id} data-close onClick={()=>switchUser(u.id)}><Avatar user={u} size={23}/>{roleName(u.role)}{u.id===user.id&&<I name="Check"/>}</button>)}<hr/></>}
-    <button className="option" data-close onClick={()=>go('settings','account')}><I name="Settings"/>Account settings</button>
+    <Link className="option" data-close to={{page:'settings',section:'account'}}><I name="Settings"/>Account settings</Link>
     {!demo&&<button className="option" data-close onClick={onLogout}><I name="LogOut"/>Sign out</button>}
   </Popover>;
 }
 function Sidebar({onLogout}) {
-  const {page,go,project,state,choose,canEdit,edit}=useApp();
-  const row=([id,icon,label])=><button className="nav-item" key={id} aria-current={page===id?'page':undefined} onClick={()=>go(id)}>
-    <I name={icon} size={17.5}/>{label}</button>;
+  const {page,project,state,canEdit,edit}=useApp();
+  const row=([id,icon,label])=><Link className="nav-item" key={id} aria-current={page===id?'page':undefined} to={{page:id}}>
+    <I name={icon} size={17.5}/>{label}</Link>;
   return <aside className="sidebar">
     <div className="logo-line"><Brand/></div>
     <nav aria-label="Workspace">
       <Popover align="left" label="Switch project" className="project-pick" width={205}
         trigger={<><ProjectMark project={project}/><span className="ell">{project?.name||'Projects'}</span><I name="ChevronsUpDown" size={15}/></>}>
         <div className="eyebrow">Projects</div>
-        {state.projects.map(p=><button data-close key={p.id} className="option" onClick={()=>choose(p.id)}><ProjectMark project={p}/><span className="ell">{p.name}</span>{project?.id===p.id&&<I name="Check"/>}</button>)}
+        {state.projects.map(p=><Link data-close key={p.id} className="option" to={{page:'requirements',project:p.id}}><ProjectMark project={p}/><span className="ell">{p.name}</span>{project?.id===p.id&&<I name="Check"/>}</Link>)}
         {canEdit&&<><hr/><button className="option" data-close onClick={()=>edit({kind:'project'})}><I name="Plus"/>New project</button></>}
       </Popover>
       {project&&<><div className="eyebrow">Workspace</div>{sections.map(row)}
@@ -78,14 +72,18 @@ function Sidebar({onLogout}) {
 }
 function Search({close}) {
   const [q,setQ]=useState('');
-  const {state,openItem}=useApp();
+  const {state,project,go}=useApp();
   const matches=searchWorkspace(state,q);
-  function open(item){if(item){close();openItem(item.id,item.matchedRun?'runs':'details');}}
+  function result(item){
+    if(item.runIds)return {project:item.projectId,report:item.id};
+    const target={item:item.id,tab:item.matchedRun?'runs':'details'};
+    return item.projectId===project?.id?target:{...target,project:item.projectId,page:item.steps?'tests':'requirements'};
+  }
   return <Modal title="Search all projects" onClose={close}>
-    <label className="search-field"><I name="Search"/><input type="search" aria-label="Search all projects" placeholder="Search by ID, wording, attribute or evidence…" value={q} onKeyDown={e=>{if(e.key==='Enter')open(matches[0]);}} onChange={e=>setQ(e.target.value)}/></label>
-    <div className="search-results">{matches.map(item=><button key={item.id} className="option" onClick={()=>open(item)}>
+    <label className="search-field"><I name="Search"/><input type="search" aria-label="Search all projects" placeholder="Search by ID, wording, attribute or evidence…" value={q} onKeyDown={e=>{if(e.key==='Enter'&&matches.length)go(result(matches[0]));}} onChange={e=>setQ(e.target.value)}/></label>
+    <div className="search-results">{matches.map(item=><Link key={item.id} className="option" to={result(item)}>
       <I name={item.runIds?'FileCheck2':item.steps?'FlaskConical':'NotebookText'}/><span className="mono">{item.id}</span><span className="ell">{item.title}</span>{item.matchedRun&&<small className="mono">{item.matchedRun}</small>}
-    </button>)}{!matches.length&&<p className="muted">No matching requirements, tests or reports.</p>}</div>
+    </Link>)}{!matches.length&&<p className="muted">No matching requirements, tests or reports.</p>}</div>
   </Modal>;
 }
 function Export({close}) {
@@ -107,13 +105,13 @@ function Export({close}) {
   </Modal>;
 }
 function Guide({close,reset,demoMode}) {
-  const {openItem,go,switchUser,users,volatile}=useApp();
+  const {switchUser,users,volatile}=useApp();
   const [confirm,setConfirm]=useState(false);
   return <Modal title={demoMode?'Offline demo':'Workspace guide'} onClose={close}>
     <div className="stack guide">
       {demoMode?<><p>Explore three fictional projects. Changes {volatile?'last until this tab closes':'are saved in this browser on this device'}. Use sample data only.</p>
         <div className="row wrap">{users.slice(0,3).map(u=><button className="btn" key={u.id} onClick={()=>{close();switchUser(u.id);}}><Avatar user={u} size={22}/>{roleName(u.role)}</button>)}</div>
-        <p>Start with <button className="link" onClick={()=>{close();openItem('ATL-001');}}>ATL-001</button>. Review its discussion and revisions. In Atlas, open <button className="link" onClick={()=>go('trace')}>Traceability</button> to compare each parent with its children and their test results.</p>
+        <p>Start with <Link className="link" to={{page:'requirements',project:'ATL',item:'ATL-001'}}>ATL-001</Link>. Review its discussion and revisions. In Atlas, open <Link className="link" to={{page:'trace',project:'ATL'}}>Traceability</Link> to compare each parent with its children and their test results.</p>
         <p>Use <strong>Requirements → Attributes</strong> to explore the six Atlas fields. Search for <strong>TM-014</strong> to find requirements that share a memo. The example links are fictional.</p>
         <p>For a clean presentation, reset all projects and accounts to the sample data.</p>
         <button className="btn danger" onClick={()=>{if(!confirm)return setConfirm(true);reset();}}><I name="RotateCcw"/>{confirm?'Confirm reset and discard demo changes':'Reset demo'}</button>
@@ -124,18 +122,18 @@ function Guide({close,reset,demoMode}) {
         <p><strong>Traceability</strong> groups children under each parent. Search for a child to see it alongside its parent. Level 2 coverage counts children with a linked test. Each result applies only to the tested revisions.</p>
         <p><strong>Baselines</strong> capture a project at a point in time. Export a workbook for review or a JSON archive for migration.</p>
         <p className="muted">Press ⌘ K or Ctrl K to search across projects. Esc closes a panel.</p>
-        <button className="btn" onClick={()=>{close();go('settings','members');}}>View members and roles</button>
+        <Link className="btn" to={{page:'settings'}}>View members and roles</Link>
       </>}
-      <p>Use <strong>Test cases → Attributes</strong> to set up fields for procedures and individual results. {demoMode&&<>Open <button className="link" onClick={()=>{close();openItem('ATL-T003','runs');}}>ATL-T003</button> for an example. </>}Search across projects by execution ID to find prior runs.</p>
-      <p><button className="link" onClick={()=>go('reports')}>Test reports</button> brings the exact requirement revisions into a report when you select runs. Add notes and files, then export Word, PDF or an Evidence ZIP with the originals.</p>
+      <p>Use <strong>Test cases → Attributes</strong> to set up fields for procedures and individual results. {demoMode&&<>Open <Link className="link" to={{page:'tests',project:'ATL',item:'ATL-T003',tab:'runs'}}>ATL-T003</Link> for an example. </>}Search across projects by execution ID to find prior runs.</p>
+      <p><Link className="link" to={{page:'reports'}}>Test reports</Link> brings the exact requirement revisions into a report when you select runs. Add notes and files, then export Word, PDF or an Evidence ZIP with the originals.</p>
     </div>
   </Modal>;
 }
 function TopBar({toggle,popup,refresh}) {
-  const {project,page,go}=useApp();
+  const {project,page}=useApp();
   return <header className="topbar">
     <button className="icon-btn" title="Toggle navigation" aria-label="Toggle navigation" onClick={toggle}><I name="PanelLeft" size={18}/></button>
-    <div className="crumbs">{project&&page!=='settings'&&<><button className="ell" onClick={()=>go('overview')}>{project.name}</button><I name="ChevronRight" size={14}/></>}<strong>{labels[page]}</strong></div>
+    <div className="crumbs">{project&&page!=='settings'&&<><Link className="ell" to={{page:'overview'}}>{project.name}</Link><I name="ChevronRight" size={14}/></>}<strong>{labels[page]}</strong></div>
     <div className="top-right">
       <button className="quick-search" title="Search all projects" aria-label="Search all projects" onClick={()=>popup('search')}><I name="Search" size={16}/><span>Search…</span><kbd>{/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
       {demo?<button className="demo-key" onClick={()=>popup('demo')}><I name="Laptop" size={15}/>Offline demo</button>:
@@ -146,23 +144,41 @@ function TopBar({toggle,popup,refresh}) {
 }
 export function Root({initialSession=null}={}) {
   const [session,setSession]=useState(initialSession), [err,error]=useState('');
-  const [shortcut]=useState(()=>demo?globalThis.location?.hash:'');
-  const [projectId,projectTo]=useState(''), [page,pageTo]=useState(()=>({'#trace':'trace','#results':'tests','#reports':'reports'})[shortcut]||'requirements');
-  const [section,setSection]=useState(()=>shortcut==='#reports'?{reportId:'ATL-R001'}:'members');
-  const [editor,edit]=useState(null), [detail,inspect]=useState(()=>shortcut==='#results'?{id:'ATL-T003',tab:'runs'}:null), [modal,popup]=useState(null);
+  const [hash,setHash]=useState(()=>globalThis.location?.hash||'');
+  const route=session?.state?readRoute(hash,session.state,demo):{page:'requirements'};
+  const {page,section,report,revision,item,tab,attributes}=route;
+  const [editor,edit]=useState(null), [modal,popup]=useState(null);
+  const [startRun,setStartRun]=useState(null);
+  const canLeave=useRef(null);
   const [narrow,collapse]=useState(false), [mobile,setMobile]=useState(false);
   const [busy,lock]=useState(false),[notice,notify]=useState(''), timer=useRef();
-  const [resetKey,invalidate]=useState(0);
+  const pageKey=[route.project,page,section,report,revision,startRun].join('/');
   function toast(msg){clearTimeout(timer.current);notify(msg);timer.current=setTimeout(()=>notify(''),3700);}
   async function reload(options){const fresh=await workspace(options);setSession(fresh);error('');return fresh;}
   function start(){reload().catch(e=>error(e.message));}
-  function dismiss(){inspect(null);popup(null);edit(null);setMobile(false);}
-  function go(next,tab='members'){
-    dismiss();pageTo(next);setSection(tab);invalidate(n=>n+1);
-    document.querySelector('.main')?.scrollTo(0,0);
+  function dismiss(){popup(null);edit(null);setMobile(false);setStartRun(null);}
+  function go(to){
+    const next=destination(route,to);
+    const href=routeHash(next);
+    if(href!==routeHash(route)){
+      const depth=panelDepth(route,next,history.state?.rmsDepth);
+      history.pushState({rmsDepth:depth},'',href);
+      setHash(href);
+    }
+    dismiss();
+    if(to.startRun)setStartRun(to.startRun);
   }
-  function choose(id){projectTo(id);go('requirements');}
-  function signOut(){dismiss();setSession({user:null});pageTo('requirements');projectTo('');}
+  function replace(href){
+    history.replaceState(null,'',href||'#');
+    setHash(href);
+    dismiss();
+  }
+  function closePanel(){
+    const depth=history.state?.rmsDepth;
+    if(depth)history.go(-depth);
+    else replace(routeHash(parentRoute(route)));
+  }
+  function signOut(){replace('');setSession({user:null});}
   useEffect(()=>{
     start();
     window.addEventListener('session-expired',signOut);
@@ -171,39 +187,26 @@ export function Root({initialSession=null}={}) {
     return ()=>{window.removeEventListener('session-expired',signOut);window.removeEventListener('keydown',shortcut);};
   },[]);
   useEffect(()=>{document.title=(labels[page]||'Workspace')+' · RMS';},[page]);
+  useEffect(()=>{document.querySelector('.main')?.scrollTo(0,0);},[pageKey]);
+  useEffect(()=>{if(route.error)toast(route.error);},[hash,route.error]);
   useEffect(()=>{
-    if(!session?.user||demo)return;
+    // Back, Forward and pasted fragments all restore the same view as a fresh load.
     function followLink(){
-      const params=new URLSearchParams(window.location.hash.slice(1));
-      const reportId=params.get('report');
-      if(reportId) {
-        const report=session.state.reports?.find(r=>r.id===reportId);
-        if(report) {
-          projectTo(report.projectId);
-          go('reports',{reportId,revision:params.has('revision')?Number(params.get('revision')):undefined});
-        } else toast('That report is unavailable.');
-        history.replaceState(null,'',window.location.pathname);
+      if(canLeave.current&&!canLeave.current()){
+        history.pushState(null,'',hash||'#');
         return;
       }
-      const id=params.get('item');
-      if(!id)return;
-      const item=[...session.state.requirements,...session.state.tests].find(record=>record.id===id);
-      if(item) {
-        projectTo(item.projectId);
-        go(item.steps?'tests':'requirements');
-        inspect({id,tab:'details'});
-      } else toast('That record is unavailable.');
-      history.replaceState(null,'',window.location.pathname);
+      dismiss();
+      setHash(window.location.hash);
     }
-    followLink();
     window.addEventListener('hashchange',followLink);
     return ()=>window.removeEventListener('hashchange',followLink);
-  },[session]);
+  },[hash]);
   if(err) return <div className="login-page"><div className="panel stack"><Brand/><p className="error">{err}</p><button className="btn" onClick={start}>Try again</button></div></div>;
   if(!session) return <div className="login-page">Opening RMS…</div>;
   if(!session.user)return <Login onSuccess={()=>{dismiss();return reload();}}/>;
   const {state,user}=session;
-  const project=state.projects.find(p=>p.id===projectId)||state.projects[0];
+  const project=state.projects.find(p=>p.id===route.project)||state.projects[0];
   const canEdit=user.role!=='light';
   const Page=pages[page]||Register;
   async function submit(action) {
@@ -215,20 +218,13 @@ export function Root({initialSession=null}={}) {
       return next;
     } finally {lock(false);}
   }
-  function openItem(id,tab='details'){
-    const report=state.reports?.find(r=>r.id===id);
-    if(report) {projectTo(report.projectId);go('reports',{reportId:id});return;}
-    const item=state.requirements.find(r=>r.id===id)||state.tests.find(t=>t.id===id);
-    if(item&&item.projectId!==project?.id){projectTo(item.projectId);go(item.steps?'tests':'requirements');}
-    inspect({id,tab});
-  }
   function saved(item){
     const {kind}=editor;
     edit(null);setMobile(false);
-    if(kind==='project')choose(item.id);
-    else if(kind==='baseline')go('baselines');
-    else if(kind==='run')openItem(item.testId,'runs');
-    else openItem(item.id);
+    if(kind==='project')go({page:'requirements',project:item.id});
+    else if(kind==='baseline')go({page:'baselines'});
+    else if(kind==='run')go({item:item.testId,tab:'runs'});
+    else go({item:item.id});
     toast(kind==='run'?'Test result recorded':kind==='baseline'?'Baseline captured':kind==='project'?'Project created':item.id+' saved · Revision '+item.revision);
   }
   async function switchUser(userId){
@@ -236,10 +232,10 @@ export function Root({initialSession=null}={}) {
     catch(e){toast(e.message);}
   }
   async function reset(){
-    try{await reload({reset:true});choose('');toast('Sample projects restored');}catch(e){toast(e.message);}
+    try{await reload({reset:true});replace('');toast('Sample projects restored');}catch(e){toast(e.message);}
   }
   const value={...session,project,isDemo:demo,canEdit,isAdmin:user.role==='admin',busy,submit,api,reload,toast,
-    openExport:()=>popup('export'),switchUser,openItem,edit,page,go,choose};
+    openExport:()=>popup('export'),switchUser,edit,page,route,go,closePanel,canLeave};
   const close=()=>popup(null);
   return <App.Provider value={value}>
     <div className={'shell'+(narrow?' collapsed':'')+(mobile?' mobile-open':'')}>
@@ -248,14 +244,14 @@ export function Root({initialSession=null}={}) {
       <main className="main">
         <TopBar toggle={()=>window.matchMedia('(max-width: 840px)').matches?setMobile(!mobile):collapse(!narrow)} popup={popup}
           refresh={()=>reload().then(()=>toast('Workspace refreshed')).catch(e=>toast(e.message))}/>
-        <div className="page" key={resetKey}>
-          {project||page==='settings'?<Page section={section} onSection={setSection} openAttributes={shortcut==='#attributes'&&resetKey===0}/>:
+        <div className="page" key={pageKey}>
+          {project||page==='settings'?<Page section={page==='reports'?{reportId:report,revision,startRun}:section} openAttributes={attributes}/>:
             <Empty icon="FolderPlus" title="Your first project" text={canEdit?'Give this product a name and a short prefix for its requirement IDs.':'A full user can create the first project.'}>
               {canEdit&&<button className="btn primary" onClick={()=>edit({kind:'project'})}><I name="Plus"/>New project</button>}</Empty>}
         </div>
       </main>
     </div>
-    {detail&&<Details key={detail.id+detail.tab} {...detail} close={()=>inspect(null)}/>}
+    {item&&<Details key={item} id={item} tab={tab} close={closePanel}/>}
     {editor&&<Editors editor={editor} onClose={()=>edit(null)} onSaved={saved}/>}
     {modal==='search'&&<Search close={close}/>}
     {modal==='export'&&<Export close={close}/>}

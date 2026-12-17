@@ -63,7 +63,7 @@
 .direct-tests { flex-wrap:wrap; margin-top:16px; padding-top:12px; border-top:1px solid #e2e6f1 }
 .direct-tests > span:first-child { width:100%; font-size:12px; font-weight:550; color:#65718b }
 .trace-matrix .inline-ids { max-width:none; min-width:0; align-items:center }
-.trace-matrix .inline-ids button { white-space:normal; overflow-wrap:anywhere; max-width:100% }
+.trace-matrix .inline-ids a { white-space:normal; overflow-wrap:anywhere; max-width:100% }
 .matrix-result { min-height:23px }
 .matrix-result:hover { text-decoration:underline }
 .matrix-child > small { display:block; margin-bottom:7px }

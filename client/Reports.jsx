@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
-import { useApp, I, Empty, Heading, dateTime } from './ui.jsx';
+import { Link, useApp, I, Empty, Heading, dateTime } from './ui.jsx';
 import { ReportEditor } from './ReportEditor.jsx';
 import { ReportPaper, printReport } from './ReportPaper.jsx';
 import { reportModel } from '../shared/reports.mjs';
 import { reportFile } from './reportWord.mjs';
 
 function ReportLibrary({reports,onCreate}) {
-  const {state,canEdit,users,go,project}=useApp();
+  const {state,canEdit,users,project}=useApp();
   const [query,setQuery]=useState('');
   const runs=new Map(state.runs.map(run=>[run.id,run]));
   const tested=new Set(state.runs.map(run=>run.testId));
@@ -26,14 +26,14 @@ function ReportLibrary({reports,onCreate}) {
     </Heading>
     {!reports.length?<div className="panel"><Empty icon="FileCheck2" title={hasRuns?'Write your first test report':'Start with a test result'}
       text={hasRuns?'Select recorded runs to bring in the exact requirements, procedures and results. Add your findings and supporting files.':'Record a result in Test cases. RMS will bring its tested requirements into the report.'}>
-      {!hasRuns&&<button className="btn" onClick={()=>go('tests')}>View test cases<I name="ArrowRight"/></button>}
+      {!hasRuns&&<Link className="btn" to={{page:'tests'}}>View test cases<I name="ArrowRight"/></Link>}
     </Empty></div>:<>
       <div className="split wrap report-intro">
         <span>Each report preserves the requirements and procedures as tested.</span>
         <label className="search-field"><I name="Search"/><input type="search" aria-label="Search reports" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a report, test or requirement…"/></label>
       </div>
       <div className="panel report-library">
-        {cards.map(({report:r,author,requirements})=><button key={r.id} className="report-row" onClick={()=>go('reports',{reportId:r.id})}>
+        {cards.map(({report:r,author,requirements})=><Link key={r.id} className="report-row" to={{report:r.id}}>
           <span className="report-icon"><I name="FileCheck2" size={23}/></span>
           <span className="report-name">
             <span className="row"><span className="mono">{r.id}</span><span className="rev-tag">v{r.revision}</span></span>
@@ -42,7 +42,7 @@ function ReportLibrary({reports,onCreate}) {
           </span>
           <span className="report-by"><span>{author}</span><small>{dateTime(r.updatedAt)}</small></span>
           <I name="ChevronRight" size={18}/>
-        </button>)}
+        </Link>)}
         {!cards.length&&<Empty icon="Search" title="No matching reports" text="Try a report title, a requirement ID or a test ID."><button className="btn" onClick={()=>setQuery('')}>Clear search</button></Empty>}
       </div>
     </>}
@@ -55,7 +55,7 @@ function ReportView({latest,revision,onEdit}) {
   const paper=useRef(null);
   const history=state.history.filter(h=>h.itemId===latest.id).reverse();
   const report=revision==null?latest:history.find(h=>h.revision===revision)?.snapshot;
-  const back=<button className="link" onClick={()=>go('reports')}><I name="ArrowLeft"/>All reports</button>;
+  const back=<Link className="link" to={{page:'reports'}}><I name="ArrowLeft"/>All reports</Link>;
   if(!report)return <Empty icon="File" title="Revision unavailable" text="Check the report address or select an available revision.">{back}</Empty>;
   const model=reportModel(state,report,users);
   const current=report.revision===latest.revision;
@@ -82,7 +82,7 @@ function ReportView({latest,revision,onEdit}) {
   return <div className="report-preview">
     <div className="split wrap report-actions">
       <div className="row wrap">{back}
-        <select aria-label="Report revision" value={report.revision} onChange={e=>go('reports',{reportId:latest.id,revision:Number(e.target.value)})}>
+        <select aria-label="Report revision" value={report.revision} onChange={e=>go({report:latest.id,revision:Number(e.target.value)})}>
           {history.map(h=><option key={h.revision} value={h.revision}>v{h.revision}{h.revision===latest.revision?' · Latest':''} · {dateTime(h.createdAt)}</option>)}
         </select>
         {!isDemo&&<button className="icon-btn" onClick={copy} aria-label="Copy report link" title="Copy link to this revision"><I name="Link"/></button>}
@@ -96,7 +96,7 @@ function ReportView({latest,revision,onEdit}) {
     </div>
     {link&&<input value={link} readOnly aria-label="Report link" onFocus={e=>e.target.select()}/>}
     {error&&<p role="alert" className="error">{error}</p>}
-    {!current&&<p className="past-report">Viewing an earlier revision. <button className="link" onClick={()=>go('reports',{reportId:latest.id})}>Open latest revision</button></p>}
+    {!current&&<p className="past-report">Viewing an earlier revision. <Link className="link" to={{report:latest.id}}>Open latest revision</Link></p>}
     <div ref={paper}><ReportPaper model={model}/></div>
   </div>;
 }
@@ -107,7 +107,8 @@ export function Reports({section}) {
   const latest=reports.find(r=>r.id===section?.reportId);
   const [editing,setEditing]=useState(!!section?.startRun);
   function saved(report) {
-    go('reports',{reportId:report.id});
+    setEditing(false);
+    go({report:report.id});
     toast(report.id+' saved · Revision '+report.revision);
   }
   return <>

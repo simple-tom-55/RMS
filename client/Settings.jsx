@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { I, Avatar, Modal, Field, useApp, roleName, dateTime } from './ui.jsx';
+import { I, Avatar, Modal, Field, Link, useApp, roleName, dateTime } from './ui.jsx';
 import { exportData } from './exports.mjs';
 
 const roles = {
@@ -15,23 +15,23 @@ const sections = [
   ['account', 'Account', 'User'],
 ];
 
-export function Settings({ section, onSection }) {
+export function Settings({ section }) {
   const { isAdmin, isDemo, user } = useApp();
   const tabs = sections.filter(([name]) => name !== 'backups' || isAdmin || isDemo);
   const page = tabs.some(([name]) => name === section) ? section : 'members';
   return <div className="rms-settings">
     <h1>Settings</h1>
     <nav className="rms-settings-tabs" aria-label="Settings">
-      {tabs.map(([name, label, icon]) => <button key={name}
-        aria-current={page === name ? 'page' : undefined} onClick={() => onSection(name)}>
+      {tabs.map(([name, label, icon]) => <Link key={name}
+        aria-current={page === name ? 'page' : undefined} to={{page:'settings',section:name}}>
         <I name={icon} size={16}/>{label}
-      </button>)}
+      </Link>)}
     </nav>
     <div key={user.id}>
       {page === 'members' && <Members/>}
       {page === 'backups' && (isDemo ? <DemoBackup/> : <Backups/>)}
       {page === 'integrations' && <Integrations/>}
-      {page === 'account' && <Account onMembers={() => onSection('members')}/>}
+      {page === 'account' && <Account/>}
     </div>
   </div>;
 }
@@ -182,7 +182,7 @@ function PasswordFields() {
   </>;
 }
 
-function Account({ onMembers }) {
+function Account() {
   const { user, isDemo } = useApp();
   const { pending, error, save, setError } = useSave();
   function submit(e) {
@@ -200,7 +200,7 @@ function Account({ onMembers }) {
     </div>
     {isDemo ? <div>
       <p className="muted">The offline demo uses sample accounts without passwords.</p>
-      <div className="actions"><button className="btn" onClick={onMembers}>Switch member</button></div>
+      <div className="actions"><Link className="btn" to={{page:'settings'}}>Switch member</Link></div>
     </div> : <form className="stack" onSubmit={submit} method="post">
       <div><h3>Change password</h3><p className="muted">This will sign you out on other devices.</p></div>
       <input type="hidden" name="username" value={user.email} autoComplete="username"/>

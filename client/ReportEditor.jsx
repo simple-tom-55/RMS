@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Badge, dateTime, Field, I, Modal, useApp } from './ui.jsx'
 import { resultSearch } from './attributeView.mjs'
 import { REPORT_BYTES, REPORT_FILES, reportModel, validateReportFile } from '../shared/reports.mjs'
@@ -158,7 +158,7 @@ function Attachments({ files, update, add, loading }) {
 }
 
 export function ReportEditor({ report, initialRunId, onClose, onSaved }) {
-  const {state, project, users, submit, busy} = useApp()
+  const {state, project, users, submit, busy, canLeave} = useApp()
   const [options] = useState(() => runOptions(state, project))
   const initial = options.find(item => item.run.id === initialRunId)
   const [data, setData] = useState(() => ({
@@ -181,8 +181,15 @@ export function ReportEditor({ report, initialRunId, onClose, onSaved }) {
     setError('')
     setData(previous => ({...previous, ...patch}))
   }
+  function mayDiscard() {
+    return !saving && (!dirty || window.confirm('Discard your unsaved report changes?'))
+  }
+  useEffect(() => {
+    canLeave.current = mayDiscard
+    return () => { canLeave.current = null }
+  }, [dirty, saving])
   function close() {
-    if (!saving && (!dirty || window.confirm('Discard your unsaved report changes?'))) onClose()
+    if (mayDiscard()) onClose()
   }
   async function add(filesToRead) {
     if (saving || loading || !filesToRead.length) return

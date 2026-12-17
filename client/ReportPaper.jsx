@@ -1,5 +1,5 @@
 import { reportReferences } from './reportCitations.mjs';
-import { Badge, I, useApp } from './ui.jsx';
+import { Badge, I, Link, useApp } from './ui.jsx';
 import { attributeText, safeLink } from '../shared/attributes.mjs';
 
 const timestamp = new Intl.DateTimeFormat('en-US', {
@@ -17,15 +17,14 @@ function recordUrl(demo, params) {
   return globalThis.location.origin + '/#' + new URLSearchParams(params);
 }
 function Record({item,label = item.id + ' v' + item.revision}) {
-  const {openItem, isDemo} = useApp();
+  const {isDemo} = useApp();
   const href = recordUrl(isDemo, {item:item.id});
   const title = 'Open the current record for ' + item.id;
-  if (!href) return <button type="button" className="paper-id" title={title} onClick={()=>openItem(item.id)}>{label}</button>;
-  return <a className="paper-id" title={title} href={href} onClick={e=>{
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    openItem(item.id);
-  }}>{label}</a>;
+  if (href) return <Link className="paper-id" title={title} href={href} to={{item:item.id}}>{label}</Link>;
+  return <>
+    <Link className="paper-id paper-screen" title={title} to={{item:item.id}}>{label}</Link>
+    <span className="paper-id paper-print">{label}</span>
+  </>;
 }
 
 // A failed attempt and a passing retry must remain distinct. Group only

@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useState} from 'react';
-import {Badge, Priority, ExportButton, Heading, I, NewButton, Owner, Avatar, useApp, Empty, Popover, Modal, shortDate, dateTime} from './ui.jsx';
+import {Badge, Priority, ExportButton, Heading, I, NewButton, Owner, Avatar, Link, useApp, Empty, Popover, Modal, shortDate, dateTime} from './ui.jsx';
 import {requirementStatus, testStatus} from '../shared/domain.mjs';
+import {plainClick} from './navigation.mjs';
 import {TraceMatrix, TraceSummary} from './TraceMatrix.jsx';
 import {traceRows} from './traceView.mjs';
 import {AttributeManager} from './AttributeManager.jsx';
@@ -85,7 +86,6 @@ function useColumns(mode,fields,projectId) {
   return [columns,change];
 }
 function Metrics({items,mode,filter,change}) {
-  const {go}=useApp();
   const total=items.length, count=(key,val)=>items.filter(i=>i[key]===val).length;
   const coverage=pct(items.filter(i=>i.linked.length).length,total);
   const columns=mode==='requirements'?[
@@ -101,22 +101,20 @@ function Metrics({items,mode,filter,change}) {
       <span className={'summary-glyph '+tone}><I name={icon} size={19}/></span>
       <span><small>{name}</small><b>{n}</b></span>
     </button>)}
-    {mode!=='tests'&&<button className="coverage" title="View traceability" onClick={()=>go('trace')}>
+    {mode!=='tests'&&<Link className="coverage" title="View traceability" to={{page:'trace'}}>
       <span className="ring" style={{'--amount':coverage+'%'}}/><span><small>Test coverage</small><b>{coverage}%</b></span><I name="ArrowUpRight"/>
-    </button>}
+    </Link>}
   </section>;
 }
 function Links({ids}) {
-  const {openItem}=useApp();
   return <div className="inline-ids">{!ids.length?'—':ids.map(id=>
-    <button className="mono" key={id} onClick={e=>{e.stopPropagation();openItem(id);}}>{id}</button>)}</div>;
+    <Link className="mono" key={id} to={{item:id}}>{id}</Link>)}</div>;
 }
 function Wording({record}) {
   // Let reviewers select and copy all or part of a statement without opening a drawer.
   return <p className="req-wording" onClick={e=>e.stopPropagation()}>{record.statement}</p>;
 }
 function Cell({item:x,field,definition}) {
-  const {openItem}=useApp();
   if(definition) return <div className="attr-cell" onClick={e=>e.stopPropagation()}>
     <AttributeValue definition={displayField(x,definition)} value={valueFor(x,field)}/>
   </div>;
@@ -126,7 +124,7 @@ function Cell({item:x,field,definition}) {
     case 'ownerId': return <Owner id={x.ownerId}/>;
     case 'priority': return <Priority value={x.priority}/>;
     case 'status': return <Badge value={x.status}/>;
-    case 'verification': return <button title="View links and evidence" onClick={e=>{e.stopPropagation();openItem(x.id,x.steps?'runs':'links');}}><Badge plain value={x.verification}/></button>;
+    case 'verification': return <Link title="View links and evidence" to={{item:x.id,tab:x.steps?'runs':'links'}}><Badge plain value={x.verification}/></Link>;
     case 'revision': return 'v'+x.revision;
     case 'updatedAt': return <span className="muted" title={dateTime(x.updatedAt)}>{shortDate(x.updatedAt)}</span>;
     case 'linked': return <Links ids={x.linked}/>;
@@ -140,7 +138,7 @@ const filterOptions={
   verification:[...checks,'Unlinked']
 };
 export function Register({openAttributes=false}={}) {
-  const {page,user,users,openItem,project,canEdit,edit}=useApp();
+  const {page,user,users,go,project,canEdit,edit,closePanel}=useApp();
   const {reqs,tests}=useProject();
   const isTest=page==='tests',trace=page==='trace',mode=isTest||trace?page:'requirements';
   const title={requirements:'Requirements',tests:'Test cases',trace:'Traceability',mine:'Assigned to me',review:'In review',gap:'Missing tests'}[page];
@@ -155,7 +153,6 @@ export function Register({openAttributes=false}={}) {
   const {level,statement,...other}=standard;
   const fields=isTest?{verification:testFields.verification,...custom,...standard}:{...(level?{level}:{}),...(statement?{statement}:{}),...custom,...other};
   const [columns,show]=useColumns(mode,fields,project.id);
-  const [manager,manage]=useState(openAttributes);
   const [q,setQuery]=useState(''), [requestedFilters,setFilters]=useState({});
   const [folded,fold]=useState(new Set());
   function search(next){setQuery(next);fold(new Set());}
@@ -231,9 +228,9 @@ export function Register({openAttributes=false}={}) {
     }
   }
   return <>
-    {manager&&<AttributeManager initialScope={isTest?'test':'requirement'} close={()=>manage(false)} onSaved={savedAttribute}/>}
+    {openAttributes&&<AttributeManager initialScope={isTest?'test':'requirement'} close={closePanel} onSaved={savedAttribute}/>}
     <Heading name={title} count={mode!==page?items.length:null}>
-      {!trace&&<button className="btn manage-attributes" onClick={()=>manage(true)}><I name="Tag"/>Attributes</button>}
+      {!trace&&<Link className="btn manage-attributes" to={{page,attributes:true}}><I name="Tag"/>Attributes</Link>}
       <ExportButton/><NewButton kind={isTest?'test':'requirement'} label={isTest?'New test case':'New requirement'}/></Heading>
     {trace?<TraceSummary legacy={legacy} items={items} filters={filters} change={clear}/>:mode===page&&<Metrics items={items} mode={mode} filter={filters} change={clear}/>}
     <div className={trace?"table-tools trace-tools":"table-tools"}>
@@ -284,10 +281,10 @@ export function Register({openAttributes=false}={}) {
     <div className={trace?'matrix-panel panel':'table-panel panel'}>
     {trace?<TraceMatrix legacy={legacy} groups={groups} columns={columns} folded={folded} toggle={toggleGroup} head={head}/>:<table className={'register '+mode+(fullText?' full-text':'')}>
       <thead><tr>{head('id','ID')}{head('title',isTest?'Test case':fullText?'Title':'Requirement')}{visible.map(key=>head(key,fields[key]))}{isTest&&canEdit&&<th/>}</tr></thead>
-      <tbody>{filtered.map(x=><tr key={x.id} onClick={()=>openItem(x.id)}>
-        <td className="col-id"><button className="item-id mono" title={'View '+x.id} onClick={e=>{e.stopPropagation();openItem(x.id);}}>{x.id}</button></td>
-        <td className="col-title"><div className="item-title"><span>{x.title}</span>
-          {!!x.comments&&<button className="comment-count" title={x.comments+' comments'} onClick={e=>{e.stopPropagation();openItem(x.id,'comments');}}><I name="MessageSquare" size={13}/>{x.comments}</button>}</div>
+      <tbody>{filtered.map(x=><tr key={x.id} onClick={e=>{if(plainClick(e)&&!e.target.closest("a,button"))go({item:x.id});}}>
+        <td className="col-id"><Link className="item-id mono" title={'View '+x.id} to={{item:x.id}}>{x.id}</Link></td>
+        <td className="col-title"><div className="item-title"><Link to={{item:x.id}}>{x.title}</Link>
+          {!!x.comments&&<Link className="comment-count" title={x.comments+' comments'} to={{item:x.id,tab:'comments'}}><I name="MessageSquare" size={13}/>{x.comments}</Link>}</div>
         </td>
         {visible.map(f=><td key={f} className={byId.has(f)?'col-attribute':'col-'+f} data-heading={fields[f]}><Cell item={x} field={f} definition={byId.get(f)}/></td>)}
         {isTest&&canEdit&&<td><button className="btn sm" onClick={e=>{e.stopPropagation();edit({kind:'run',item:x});}}><I name="Play" size={13}/>Run</button></td>}
@@ -302,7 +299,7 @@ export function Register({openAttributes=false}={}) {
   </>;
 }
 function Timeline({limit}) {
-  const {state,project,users,openItem,go}=useApp();
+  const {state,project,users}=useApp();
   const userById=Object.fromEntries(users.map(u=>[u.id,u]));
   const current=[...state.requirements,...state.tests].filter(i=>i.projectId===project.id);
   const ids=new Set(current.map(i=>i.id));
@@ -319,16 +316,21 @@ function Timeline({limit}) {
     ...state.baselines.filter(b=>b.projectId===project.id).map(b=>({...b,authorId:b.createdBy,what:'captured baseline',itemId:b.name,note:b.description})),
     {createdAt:project.createdAt, authorId:project.createdBy, what:'created project', itemId:project.name,note:project.description},
   ].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,limit);
-  return <div className="timeline">{events.map((e,i)=><button key={i} className="event" onClick={()=>e.report?go('reports',{reportId:e.itemId,revision:e.revision}):e.tab?openItem(e.itemId,e.tab):go(e.attribute||(e.id?'baselines':'overview'))}>
+  function eventTarget(e){
+    if(e.report)return {report:e.itemId,revision:e.revision};
+    if(e.tab)return {item:e.itemId,tab:e.tab};
+    return {page:e.attribute||(e.id?'baselines':'overview')};
+  }
+  return <div className="timeline">{events.map((e,i)=><Link key={i} className="event" to={eventTarget(e)}>
     <Avatar user={userById[e.authorId]} size={30}/><span><strong>{userById[e.authorId]?.name}</strong> {e.what} <b>{e.itemId}</b>
       {e.note&&<small className="ell">{e.note}</small>}</span><time title={dateTime(e.createdAt)}>{limit?shortDate(e.createdAt):dateTime(e.createdAt)}</time>
-  </button>)}</div>;
+  </Link>)}</div>;
 }
 export function Activity(){
   return <><Heading name="Activity"/><div className="panel pad"><Timeline/></div></>;
 }
 export function Overview() {
-  const {project,go}=useApp();
+  const {project}=useApp();
   const {reqs,tests,baselines}=useProject();
   const statuses=[['Approved','#1aa479'],['In review','#eda338'],['Draft','#959fb6'],['Retired','#d5d9e6']];
   let start=0;
@@ -351,19 +353,19 @@ export function Overview() {
           ['Linked to a test',reqs.filter(i=>i.linked.length),reqs,'trace'],
           ['Requirements passed',reqs.filter(i=>i.verification==='Passed'),reqs,'trace'],
           ['Test cases passed',tests.filter(i=>i.verification==='Passed'),tests,'tests'],
-        ].map(([label,set,all,to])=><button key={label} onClick={()=>go(to)}><span>{label}<strong>{set.length} / {all.length}</strong></span><i><b style={{width:pct(set.length,all.length)+'%'}}/></i></button>)}
+        ].map(([label,set,all,to])=><Link key={label} to={{page:to}}><span>{label}<strong>{set.length} / {all.length}</strong></span><i><b style={{width:pct(set.length,all.length)+'%'}}/></i></Link>)}
       </div></div>
-      <div className="panel pad recent"><div className="split"><h3>Recent activity</h3><button className="link" onClick={()=>go('activity')}>View all</button></div><Timeline limit={6}/></div>
+      <div className="panel pad recent"><div className="split"><h3>Recent activity</h3><Link className="link" to={{page:'activity'}}>View all</Link></div><Timeline limit={6}/></div>
       <div className="panel pad"><h3>Project records</h3>
         {[['requirements','NotebookText','Requirements',reqs],['tests','FlaskConical','Test cases',tests],['baselines','Layers','Baselines',baselines],['gap','Link2Off','Missing tests',reqs.filter(r=>!r.linked.length)]].map(([page,icon,label,items])=>
-          <button className="project-row" key={page} onClick={()=>go(page)}><I name={icon}/>{label}<strong>{items.length}</strong><I name="ChevronRight"/></button>)}
+          <Link className="project-row" key={page} to={{page}}><I name={icon}/>{label}<strong>{items.length}</strong><I name="ChevronRight"/></Link>)}
       </div>
     </div>
   </>;
 }
 export function Baselines() {
   const {baselines,reqs,tests}=useProject();
-  const {users,project,toast}=useApp();
+  const {users,project,toast,route,closePanel}=useApp();
   function printBaseline() {
     const snapshot={
       ...selected, projects:[{...project,attributes:selected.attributeDefinitions||[],
@@ -371,14 +373,13 @@ export function Baselines() {
         description:'Captured '+dateTime(selected.createdAt)+' · '+selected.description}],
       comments:[],history:[],baselines:[selected],
     };
-    select(null);
+    closePanel();
     setTimeout(()=>{
       try { exportData('pdf',snapshot,project.id,users); }
       catch(e){ toast(e.message); }
     },80);
   }
-  const [selected,select]=useState(null);
-  const [version,view]=useState(null);
+  const selected=baselines.find(b=>b.id===route?.baseline);
   const frozen=selected?[...selected.requirements,...selected.tests]:[];
   const items=[...reqs,...tests].map(item=>{
     const before=frozen.find(r=>r.id===item.id);
@@ -386,22 +387,23 @@ export function Baselines() {
     const changed=before&&(before.revision!==item.revision||oldRun?.id!==item.latestRun?.id);
     return {item,before,oldRun,status:!before?'Added':changed?'Changed':'Unchanged'};
   });
+  const version=selected&&items.find(entry=>entry.item.id===route.compare);
   return <>
     <Heading name="Baselines"><NewButton kind="baseline" label="New baseline"/></Heading>
     {!baselines.length?<Empty icon="Layers" title="No baselines yet" text="Capture the current requirements, test procedures and latest results to compare with a future revision."/>:
       <div className="stack">{baselines.map(b=>
-        <button key={b.id} className="panel pad baseline-card" onClick={()=>select(b)}>
+        <Link key={b.id} className="panel pad baseline-card" to={{baseline:b.id}}>
           <span className="summary-glyph indigo"><I name="Layers"/></span>
           <span><strong>{b.name}</strong><small>{dateTime(b.createdAt)} · {b.requirements.length} requirements · {b.tests.length} tests</small></span>
           <span className="btn sm">Compare <I name="GitCompare"/></span>
-        </button>)}</div>}
-    {selected&&<Modal title={selected.name} subtitle={dateTime(selected.createdAt)} onClose={()=>select(null)} width={760}>
+        </Link>)}</div>}
+    {selected&&<Modal title={selected.name} subtitle={dateTime(selected.createdAt)} onClose={closePanel} width={760}>
       <div className="stack"><div className="split wrap"><Owner id={selected.createdBy}/>
         <button className="btn sm" onClick={printBaseline}><I name="FileText"/>Print baseline / PDF</button></div><p>{selected.description}</p>
         <strong>{items.filter(i=>i.status==='Changed').length} changed · {items.filter(i=>i.status==='Added').length} added since capture</strong>
-        <div>{items.map(({item,before,oldRun,status})=><button className="baseline-item" key={item.id} onClick={()=>view({before,item,oldRun})}><span className="mono">{item.id}</span><span className="ell">{before?.title||item.title}</span><small>{status}</small><span>{before?'v'+before.revision+' → ':''}v{item.revision}</span></button>)}</div>
+        <div>{items.map(({item,before,status})=><Link className="baseline-item" key={item.id} to={{baseline:selected.id,compare:item.id}}><span className="mono">{item.id}</span><span className="ell">{before?.title||item.title}</span><small>{status}</small><span>{before?'v'+before.revision+' → ':''}v{item.revision}</span></Link>)}</div>
       </div></Modal>}
-    {version&&<Modal title={version.item.id} onClose={()=>view(null)} width={720}>
+    {version&&<Modal title={version.item.id} onClose={closePanel} width={720}>
       {version.before&&<><h3>At capture · v{version.before.revision}</h3><Snapshot item={version.before} attributeDefinitions={(version.before.steps?selected.testAttributeDefinitions:selected.attributeDefinitions)||[]}/>
         {version.before.steps&&<>
           <p>Result at capture · {testStatus(selected,version.before)}</p>

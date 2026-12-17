@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { requirementStatus, testStatus } from '../shared/domain.mjs';
 import { definitionsFor } from '../shared/attributes.mjs';
-import { useApp, I, Avatar, Owner, Badge, Priority, Modal, Empty, dateTime } from './ui.jsx';
+import { Link, useApp, I, Avatar, Owner, Badge, Priority, Modal, Empty, dateTime } from './ui.jsx';
 import { AttributeChanges, AttributeDetails } from './AttributeValues.jsx';
 
 function Steps({steps}){
@@ -88,22 +88,22 @@ function Runs({item}) {
       <small>Recorded by {users.find(u=>u.id===r.authorId)?.name} · Procedure v{r.testRevision}</small>
       {!!Object.keys(r.requirementRevisions).length&&<small>Linked revisions · {Object.entries(r.requirementRevisions).map(([id,v])=>id+' v'+v).join(' · ')}</small>}
       <div className="run-reports">
-        {canEdit&&<button className="link" onClick={()=>go('reports',{startRun:r.id})}><I name="FilePlus2" size={14}/>Create report</button>}
+        {canEdit&&<button className="link" onClick={()=>go({page:'reports',startRun:r.id})}><I name="FilePlus2" size={14}/>Create report</button>}
         {state.reports?.filter(report=>report.runIds.includes(r.id)).map(report=>
-          <button className="link" key={report.id} title={report.title} onClick={()=>go('reports',{reportId:report.id})}><I name="FileCheck2" size={14}/>{report.id} · v{report.revision}</button>)}
+          <Link className="link" key={report.id} title={report.title} to={{report:report.id}}><I name="FileCheck2" size={14}/>{report.id} · v{report.revision}</Link>)}
       </div>
     </section>)}</div>;
 }
 function RecordRow({item,showStatement}) {
-  const {state,openItem}=useApp();
-  return <button className="record-row" onClick={()=>openItem(item.id)}>
+  const {state}=useApp();
+  return <Link className="record-row" to={{item:item.id}}>
     <span className="mono">{item.id}</span>
     <span>{item.title}{showStatement&&<span className="related-statement">{item.statement}</span>}</span>
     <Badge plain value={item.steps?testStatus(state,item):item.status}/><I name="ChevronRight" size={15}/>
-  </button>;
+  </Link>;
 }
 function Related({item,linked,full,parent}) {
-  const {canEdit,edit,state,project,go}=useApp();
+  const {canEdit,edit,state,project}=useApp();
   const test=!!item.steps;
   const relevantRuns=full?new Set(state.runs.filter(r=>test?r.testId===item.id:Object.hasOwn(r.requirementRevisions,item.id)).map(r=>r.id)):null;
   const reports=full&&state.reports?.filter(report=>report.runIds.some(id=>relevantRuns.has(id)));
@@ -130,8 +130,8 @@ function Related({item,linked,full,parent}) {
       {!linked.length&&<p className="muted small">{test?'Select requirements by editing this test.':'Create a test or link this requirement from an existing test case.'}</p>}
     </section>
     {!!reports?.length&&<section className="related"><h3>Test reports · {reports.length}</h3>
-      {reports.map(r=><button key={r.id} className="record-row" onClick={()=>go('reports',{reportId:r.id})}>
-        <span className="mono">{r.id}</span><span>{r.title}</span><small>v{r.revision}</small><I name="ChevronRight" size={15}/></button>)}
+      {reports.map(r=><Link key={r.id} className="record-row" to={{report:r.id}}>
+        <span className="mono">{r.id}</span><span>{r.title}</span><small>v{r.revision}</small><I name="ChevronRight" size={15}/></Link>)}
     </section>}
   </>;
 }
@@ -147,7 +147,7 @@ export function Details({id,tab,close}) {
     }catch{copied(value);}
   }
   const item=state.requirements.find(r=>r.id===id)||state.tests.find(t=>t.id===id);
-  const [selected,select]=useState(tab);
+  const selected=tab||'details';
   if(!item)return null;
   const test=!!item.steps;
   const parent=item.parentId&&state.requirements.find(r=>r.id===item.parentId);
@@ -171,7 +171,7 @@ export function Details({id,tab,close}) {
           {test&&<button className="btn primary sm" onClick={()=>edit({kind:'run',item})}><I name="Play" size={14}/>Record result</button>}</>}
       </div>
       <nav className="tabs" aria-label="Record information">{tabs.map(([key,label])=>
-        <button key={key} onClick={()=>select(key)} aria-current={selected===key?'page':undefined}>{label}{key==='comments'&&!!comments.length&&<b>{comments.length}</b>}</button>)}</nav>
+        <Link key={key} to={{item:id,tab:key}} aria-current={selected===key?'page':undefined}>{label}{key==='comments'&&!!comments.length&&<b>{comments.length}</b>}</Link>)}</nav>
       {status==='Stale'&&<p className="stale">The procedure or a linked requirement changed after testing. Run the affected tests again.</p>}
       {selected==='details'&&<div className="stack record-details">
         {test?<>{item.preconditions&&<section><h3>Preconditions</h3><p>{item.preconditions}</p></section>}<section><h3>Procedure</h3><Steps steps={item.steps}/></section></>:

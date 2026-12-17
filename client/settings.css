@@ -3,11 +3,11 @@
   display: flex; gap: 24px; margin: 18px 0 24px; box-shadow: inset 0 -1px var(--border);
   overflow-x: auto; scrollbar-width: thin;
 }
-.rms-settings-tabs button {
+.rms-settings-tabs a {
   display: flex; align-items: center; gap: 7px; border-bottom: 2px solid transparent;
   padding: 11px 2px; color: var(--muted); font-size: 14px; font-weight: 500;
 }
-.rms-settings-tabs button:hover { color: var(--ink); }
+.rms-settings-tabs a:hover { color: var(--ink); }
 .rms-settings-tabs [aria-current] { color: var(--accent); border-color: currentColor; }
 .rms-settings-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 28%); gap: 20px; align-items: start; }
 .rms-settings-pad, .rms-directory > header { padding: 22px; }
