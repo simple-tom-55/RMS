@@ -170,7 +170,7 @@ export function AttributeManager({close,onSaved,initialScope='requirement'}) {
   const switchScope=next=>{setScope(next);setTab('active');report('');};
   const intro=isRun?'These fields appear on Record result. Each run keeps its own values and labels, even when the fields change later.':
     isTest?'These fields describe the test procedure across runs. For reports and artifacts from one execution, use Test results.':
-      'Available to every requirement in '+project.name+'. Use Columns to show attributes in Requirements and Traceability.';
+      'These fields belong to requirements created in '+project.name+'. Shared records keep their home project fields.';
   const {page,definition}=view;
   const list=tab==='active'?active:archived;
   const title={list:scope==='requirement'?'Requirement attributes':'Test attributes',form:definition?'Edit attribute':'New attribute',bulk:'Set values · '+definition?.name,

@@ -1,10 +1,11 @@
+import {SharingLabel} from './Projects.jsx';
 import {AttributeValue} from './AttributeValues.jsx';
 import {activeAttributes} from './attributeView.mjs';
 import {Badge, I, Owner, Link, useApp} from './ui.jsx';
 
 export function TraceSummary({legacy,items,filters,change}) {
-  const parents=items.filter(r=>!r.parentId);
-  const children=items.filter(r=>r.parentId);
+  const parents=items.filter(r=>!r.parentId&&!r.externalParentId);
+  const children=items.filter(r=>r.parentId||r.externalParentId);
   const hasChildren=new Set(children.map(r=>r.parentId));
   const missing=children.filter(r=>!r.linked.length).length;
   const coverage=children.length?Math.round(100*(children.length-missing)/children.length):0;
@@ -32,8 +33,8 @@ export function TraceSummary({legacy,items,filters,change}) {
 }
 
 function Record({item,columns}) {
-  const {project}=useApp();
-  const definitions=activeAttributes(project).filter(d=>columns.includes(d.id)&&item.attributes?.[d.id]?.length);
+  const {project,state}=useApp();
+  const definitions=activeAttributes(state.projects.find(p=>p.id===item.projectId)||project).filter(d=>columns.includes(d.id)&&item.attributes?.[d.id]?.length);
   return <div className="matrix-record">
     <div className="matrix-heading">
       <Link to={{item:item.id}} className="matrix-name">
@@ -43,6 +44,7 @@ function Record({item,columns}) {
       {!!item.comments&&<Link className="comment-count" aria-label={'Comments on '+item.id}
         to={{item:item.id,tab:'comments'}}><I name="MessageSquare" size={13}/>{item.comments}</Link>}
     </div>
+    <SharingLabel item={item}/>
     {columns.includes('statement')&&<p className="req-wording">{item.statement}</p>}
     {!!definitions.length&&<dl className="matrix-attributes">
       {definitions.map(d=><div key={d.id}><dt>{d.name}</dt><dd><AttributeValue definition={d} value={item.attributes[d.id]}/></dd></div>)}
@@ -81,11 +83,12 @@ function Parent({group,columns,folded,toggle}) {
         aria-label={count?(folded?'Expand ':'Collapse ')+parent.id+' · '+counts:'No children for '+parent.id} onClick={()=>toggle(parent.id)}>
         <I name={folded?'ChevronRight':'ChevronDown'} size={15}/>{counts}
       </button>
-      {canEdit&&<button className="link matrix-new" onClick={()=>edit({kind:'requirement',parentId:parent.id})}
+      {canEdit&&!parent.external&&<button className="link matrix-new" onClick={()=>edit({kind:'requirement',parentId:parent.id,projectId:parent.projectId})}
         title={'Add Level 2 requirement under '+parent.id}><I name="Plus" size={14}/>Add child</button>}
     </div>
-    <Record item={parent} columns={columns}/>
-    {(columns.includes('linked')||columns.includes('verification'))&&<div className="direct-tests">
+    {parent.external&&<small>Parent in {parent.projectId} · For context</small>}
+    <Record item={parent} columns={parent.external?[]:columns}/>
+    {!parent.external&&(columns.includes('linked')||columns.includes('verification'))&&<div className="direct-tests">
       <span>Level 1 tests</span>
       {columns.includes('linked')&&<Tests record={parent}/>}
       {columns.includes('verification')&&<Verification item={parent}/>}

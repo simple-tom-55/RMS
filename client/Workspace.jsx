@@ -1,12 +1,14 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Badge, Priority, ExportButton, Heading, I, NewButton, Owner, Avatar, Link, useApp, Empty, Popover, Modal, shortDate, dateTime} from './ui.jsx';
 import {requirementStatus, testStatus} from '../shared/domain.mjs';
+import {SharingLabel} from './Projects.jsx';
+import {inProject as belongsTo, localHierarchy, projectFieldsFor} from '../shared/projects.mjs';
 import {plainClick} from './navigation.mjs';
 import {TraceMatrix, TraceSummary} from './TraceMatrix.jsx';
 import {traceRows} from './traceView.mjs';
 import {AttributeManager} from './AttributeManager.jsx';
 import {AttributeValue} from './AttributeValues.jsx';
-import {activeAttributes, attributeSearch, definitionChanges, displayField, isAttributeId,
+import {attributeSearch, definitionChanges, displayField, isAttributeId,
   isRunField, matchesField, reconcileView, resultSearch, valueFor} from './attributeView.mjs';
 import {attributeText} from '../shared/attributes.mjs';
 import {Snapshot, RunEvidence} from './Details.jsx';
@@ -15,11 +17,11 @@ import {exportData} from './exports.mjs';
 function useProject() {
   const {state,project}=useApp();
   return useMemo(()=>{
-    const inProject=x=>x.projectId===project.id;
+    const inProject=x=>belongsTo(x,project.id);
     const links=new Map(), counts=new Map();
     state.comments.forEach(c=>counts.set(c.itemId,1+(counts.get(c.itemId)||0)));
     const latest=new Map(state.runs.map(run=>[run.testId,run]));
-    const testDefs=activeAttributes(project,'test');
+    const testDefs=projectFieldsFor(state.projects,state.tests.filter(inProject),project,'test').filter(d=>!d.archived);
     const tests=state.tests.filter(inProject).map(t=>{
       for(const id of t.requirementIds) {
         if(!links.has(id))links.set(id,[]);
@@ -30,12 +32,12 @@ function useProject() {
       return {...t,latestRun,attributeSearch:searchable,verification:testStatus(state,t),
         linked:t.requirementIds,comments:counts.get(t.id)||0};
     });
-    const requirements=state.requirements.filter(inProject);
-    const definitions=activeAttributes(project);
+    const requirements=localHierarchy(state.requirements.filter(inProject));
+    const definitions=projectFieldsFor(state.projects,requirements,project,'requirement').filter(d=>!d.archived);
     const parentIds=new Set(requirements.filter(r=>!r.parentId).map(r=>r.id));
     const reqs=requirements.map(r=>({
-      ...r, attributeSearch:attributeSearch(r,definitions), level:!r.parentId?'Level 1':parentIds.has(r.parentId)?'Level 2':'Review hierarchy',
-      verification:requirementStatus(state,r), linked:links.get(r.id)||[], comments:counts.get(r.id)||0,
+      ...r, attributeSearch:attributeSearch(r,definitions), level:r.externalParentId?'Shared child':!r.parentId?'Level 1':parentIds.has(r.parentId)?'Level 2':'Review hierarchy',
+      verification:requirementStatus(state,r,project.id), linked:links.get(r.id)||[], comments:counts.get(r.id)||0,
     }));
     return {reqs,tests,baselines:state.baselines.filter(inProject).reverse()};
   },[state,project]);
@@ -120,7 +122,7 @@ function Cell({item:x,field,definition}) {
   </div>;
   switch(field){
     case 'statement': return <Wording record={x}/>;
-    case 'level': return <span className={'tier-tag '+(x.parentId?'tier-child':'tier-root')}>{x.level}</span>;
+    case 'level': return <span className={'tier-tag '+(x.parentId||x.externalParentId?'tier-child':'tier-root')}>{x.level}</span>;
     case 'ownerId': return <Owner id={x.ownerId}/>;
     case 'priority': return <Priority value={x.priority}/>;
     case 'status': return <Badge value={x.status}/>;
@@ -128,7 +130,7 @@ function Cell({item:x,field,definition}) {
     case 'revision': return 'v'+x.revision;
     case 'updatedAt': return <span className="muted" title={dateTime(x.updatedAt)}>{shortDate(x.updatedAt)}</span>;
     case 'linked': return <Links ids={x.linked}/>;
-    case 'parentId': return <Links ids={x.parentId?[x.parentId]:[]}/>;
+    case 'parentId': return <Links ids={[x.externalParentId||x.parentId].filter(Boolean)}/>;
     default: return x[field];
   }
 }
@@ -138,13 +140,14 @@ const filterOptions={
   verification:[...checks,'Unlinked']
 };
 export function Register({openAttributes=false}={}) {
-  const {page,user,users,go,project,canEdit,edit,closePanel}=useApp();
+  const {page,user,users,go,project,canEdit,edit,closePanel,state}=useApp();
   const {reqs,tests}=useProject();
   const isTest=page==='tests',trace=page==='trace',mode=isTest||trace?page:'requirements';
   const title={requirements:'Requirements',tests:'Test cases',trace:'Traceability',mine:'Assigned to me',review:'In review',gap:'Missing tests'}[page];
   const items=isTest?tests:page==='mine'?reqs.filter(r=>r.ownerId===user.id):page==='review'?reqs.filter(r=>r.status==='In review'):page==='gap'?reqs.filter(r=>!r.linked.length):reqs;
-  const caseFields=activeAttributes(project,isTest?'test':'requirement');
-  const resultFields=isTest?activeAttributes(project,'run'):[];
+  const available=scope=>projectFieldsFor(state.projects,isTest?tests:reqs,project,scope).filter(d=>!d.archived);
+  const caseFields=available(isTest?'test':'requirement');
+  const resultFields=isTest?available('run'):[];
   const defs=[...caseFields,...resultFields];
   const byId=new Map(defs.map(def=>[def.id,def]));
   const custom=Object.fromEntries(defs.map(def=>[def.id,(isRunField(def.id)?'Latest · ':'')+def.name]));
@@ -185,7 +188,7 @@ export function Register({openAttributes=false}={}) {
     if(key==='scope'||key==='structure') return descriptions[v];
     return v;
   }
-  const levels=legacy?['Level 1','Level 2','Review hierarchy']:['Level 1','Level 2'];
+  const levels=['Level 1','Level 2',...(legacy?['Review hierarchy']:[]),...(reqs.some(r=>r.externalParentId)?['Shared child']:[])];
   const options={
     ...(trace?{structure:['empty','populated']}:!isTest?{level:levels}:{}),
     ...filterOptions,ownerId:[...users.map(u=>u.id),'none'],
@@ -206,8 +209,8 @@ export function Register({openAttributes=false}={}) {
     return label(order,x[order]);
   }
   const filtered=trace?[]:items.filter(matches).sort((a,b)=>sorter.compare(value(a),value(b))*(asc?1:-1));
-  const groups=useMemo(()=>trace?traceRows(reqs,{query,filters,order,asc,owners}):[],
-    [trace,reqs,query,filters,order,asc,owners]);
+  const groups=useMemo(()=>trace?traceRows(reqs,{query,filters,order,asc,owners,workspace:state.requirements}):[],
+    [trace,reqs,query,filters,order,asc,owners,state.requirements]);
   const expandable=groups.filter(group=>group.children.length).map(group=>group.parent.id);
   const allFolded=expandable.length>0&&expandable.every(id=>folded.has(id));
   const empty=trace?!groups.length:!filtered.length;
@@ -284,7 +287,7 @@ export function Register({openAttributes=false}={}) {
       <tbody>{filtered.map(x=><tr key={x.id} onClick={e=>{if(plainClick(e)&&!e.target.closest("a,button"))go({item:x.id});}}>
         <td className="col-id"><Link className="item-id mono" title={'View '+x.id} to={{item:x.id}}>{x.id}</Link></td>
         <td className="col-title"><div className="item-title"><Link to={{item:x.id}}>{x.title}</Link>
-          {!!x.comments&&<Link className="comment-count" title={x.comments+' comments'} to={{item:x.id,tab:'comments'}}><I name="MessageSquare" size={13}/>{x.comments}</Link>}</div>
+          {!!x.comments&&<Link className="comment-count" title={x.comments+' comments'} to={{item:x.id,tab:'comments'}}><I name="MessageSquare" size={13}/>{x.comments}</Link>}</div><SharingLabel item={x}/>
         </td>
         {visible.map(f=><td key={f} className={byId.has(f)?'col-attribute':'col-'+f} data-heading={fields[f]}><Cell item={x} field={f} definition={byId.get(f)}/></td>)}
         {isTest&&canEdit&&<td><button className="btn sm" onClick={e=>{e.stopPropagation();edit({kind:'run',item:x});}}><I name="Play" size={13}/>Run</button></td>}
@@ -301,7 +304,7 @@ export function Register({openAttributes=false}={}) {
 function Timeline({limit}) {
   const {state,project,users}=useApp();
   const userById=Object.fromEntries(users.map(u=>[u.id,u]));
-  const current=[...state.requirements,...state.tests].filter(i=>i.projectId===project.id);
+  const current=[...state.requirements,...state.tests].filter(i=>belongsTo(i,project.id));
   const ids=new Set(current.map(i=>i.id));
   const events=[
     ...['requirement','test','run'].flatMap(scope=>definitionChanges(state,project,scope).map(c=>({
@@ -384,9 +387,14 @@ export function Baselines() {
   const items=[...reqs,...tests].map(item=>{
     const before=frozen.find(r=>r.id===item.id);
     const oldRun=item.steps&&selected?.runs.find(run=>run.testId===item.id);
-    const changed=before&&(before.revision!==item.revision||oldRun?.id!==item.latestRun?.id);
+    const changed=before&&(before.revision!==item.revision||oldRun?.id!==item.latestRun?.id||
+      (item.steps&&testStatus(selected,before)!==item.verification));
     return {item,before,oldRun,status:!before?'Added':changed?'Changed':'Unchanged'};
   });
+  for(const before of frozen){
+    if(!items.some(row=>row.item.id===before.id))items.push({before,item:before,removed:true,status:'No longer shared',
+      oldRun:selected.runs.find(r=>r.testId===before.id)});
+  }
   const version=selected&&items.find(entry=>entry.item.id===route.compare);
   return <>
     <Heading name="Baselines"><NewButton kind="baseline" label="New baseline"/></Heading>
@@ -400,8 +408,9 @@ export function Baselines() {
     {selected&&<Modal title={selected.name} subtitle={dateTime(selected.createdAt)} onClose={closePanel} width={760}>
       <div className="stack"><div className="split wrap"><Owner id={selected.createdBy}/>
         <button className="btn sm" onClick={printBaseline}><I name="FileText"/>Print baseline / PDF</button></div><p>{selected.description}</p>
-        <strong>{items.filter(i=>i.status==='Changed').length} changed · {items.filter(i=>i.status==='Added').length} added since capture</strong>
-        <div>{items.map(({item,before,status})=><Link className="baseline-item" key={item.id} to={{baseline:selected.id,compare:item.id}}><span className="mono">{item.id}</span><span className="ell">{before?.title||item.title}</span><small>{status}</small><span>{before?'v'+before.revision+' → ':''}v{item.revision}</span></Link>)}</div>
+        <strong>{items.filter(i=>i.status==='Changed').length} changed · {items.filter(i=>i.status==='Added').length} added · {items.filter(i=>i.removed).length} no longer shared</strong>
+        {!!selected.dependencies?.length&&<div className="muted small">Linked requirements captured from other projects · {selected.dependencies.map(r=>r.id+' v'+r.revision).join(', ')}</div>}
+        <div>{items.map(({item,before,status,removed})=><Link className="baseline-item" key={item.id} to={{baseline:selected.id,compare:item.id}}><span className="mono">{item.id}</span><span className="ell">{before?.title||item.title}</span><small>{status}</small><span>{before&&!removed?'v'+before.revision+' → ':''}v{item.revision}</span></Link>)}</div>
       </div></Modal>}
     {version&&<Modal title={version.item.id} onClose={closePanel} width={720}>
       {version.before&&<><h3>At capture · v{version.before.revision}</h3><Snapshot item={version.before} attributeDefinitions={(version.before.steps?selected.testAttributeDefinitions:selected.attributeDefinitions)||[]}/>
@@ -409,11 +418,12 @@ export function Baselines() {
           <p>Result at capture · {testStatus(selected,version.before)}</p>
           <RunEvidence run={version.oldRun} definitions={selected.runAttributeDefinitions}/>
         </>}<hr/></>}
+      {version.removed?<p>This record is no longer shared with {project.name}.</p>:<>
       <h3>Current · v{version.item.revision}</h3><Snapshot item={version.item}/>
       {version.item.steps&&<>
         <p>Latest result · {version.item.verification}</p>
         <RunEvidence run={version.item.latestRun}/>
-      </>}
+      </>}</>}
     </Modal>}
   </>;
 }

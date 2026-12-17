@@ -1,3 +1,4 @@
+import {projectIds} from '../shared/projects.mjs';
 import { attributeText, safeLink } from '../shared/attributes.mjs';
 import { imageSize } from '../shared/reports.mjs';
 import { reportReferences } from './reportCitations.mjs';
@@ -168,6 +169,7 @@ function documentBody(report, origin, relations, parts, originals) {
       body.push(paragraph(itemLink(req) + text('    ' + req.title, '<w:b/>'), 'Label'), paragraph(text(req.statement)));
     }
     body.push(paragraph(text('Procedure', '<w:b/>'), 'Label'));
+    if (test.sharedProjectIds?.length) line('System test', projectIds(test).join(' / '));
     line('Preconditions', test.preconditions);
     attributes(test, testDefinitions);
     body.push(table([800, 4640, 4640], ['Step', 'Action', 'Expected result'],

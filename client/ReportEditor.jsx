@@ -1,3 +1,4 @@
+import { projectRuns } from '../shared/projects.mjs'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Badge, dateTime, Field, I, Modal, useApp } from './ui.jsx'
 import { resultSearch } from './attributeView.mjs'
@@ -8,8 +9,7 @@ import { citation, reportReferences } from './reportCitations.mjs'
 // A rerun may have different wording, links or even a different test title.
 // Build the picker from the revisions that were actually exercised.
 function runOptions(state, project) {
-  const tests = new Set(state.tests.filter(t => t.projectId === project.id).map(t => t.id))
-  const runIds = state.runs.filter(run => tests.has(run.testId)).map(run => run.id).reverse()
+  const runIds = projectRuns(state,project.id).map(run => run.id).reverse()
   const {entries} = reportModel(state, {projectId:project.id, runIds})
   const seen = new Set()
   return entries.map(({run, test, requirements}) => {
@@ -101,11 +101,11 @@ function Narrative({ label, value, onChange, placeholder, references }) {
   </div>
 }
 
-function missingCitations(project, split, data, files) {
+function missingCitations(projects, split, data, files) {
   const text = [data.title, data.summary, data.environment, data.conclusion, ...files.map(file => file.caption)].join('\n')
   // Avoid flagging unrelated external identifiers, such as LAB-0321.
   return [...new Set(split(text).filter(part => part.unresolved &&
-    part.text.toUpperCase().startsWith(project.id + '-')).map(part => part.text))]
+    projects.some(p=>part.text.toUpperCase().startsWith(p.id + '-'))).map(part => part.text))]
 }
 
 const fileSize = file => file.base64.length / 4 * 3 - (file.base64.endsWith('==') ? 2 : file.base64.endsWith('=') ? 1 : 0)
@@ -175,7 +175,7 @@ export function ReportEditor({ report, initialRunId, onClose, onSaved }) {
     const selected = new Set(data.runIds)
     return reportReferences(options.filter(({run}) => selected.has(run.id)))
   }, [data.runIds, options])
-  const missing = missingCitations(project, split, data, files)
+  const missing = missingCitations(state.projects, split, data, files)
   function change(patch) {
     setDirty(true)
     setError('')

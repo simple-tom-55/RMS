@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import { Field, I, Modal, useApp } from './ui.jsx'
 import { AttributeDetails, AttributeFields, cleanAttributeValue } from './AttributeValues.jsx'
 import { definitionsFor } from '../shared/attributes.mjs'
+import { inProject, overlap, projectIds } from '../shared/projects.mjs'
+import { ProjectScope } from './Projects.jsx'
 import { testStatus } from '../shared/domain.mjs'
 
 const kinds = {
@@ -14,7 +16,7 @@ const kinds = {
 const emptyStep = () => ({ action: '', expected: '' })
 
 // Keep editable fields separate from server-assigned identity and revision metadata.
-function initialData({ kind, item, parentId, requirementId, level }) {
+function initialData({ kind, item, parentId, requirementId, level, source }) {
   if (kind === 'project') return { name: '', prefix: '', description: '' }
   if (kind === 'baseline') return { name: '', description: '' }
   // Evidence belongs to this result alone. Never prefill a prior run's link.
@@ -32,6 +34,11 @@ function initialData({ kind, item, parentId, requirementId, level }) {
     })
   }
   if (item) for (const key of Object.keys(defaults)) defaults[key] = item[key]
+  if (source) {
+    for (const key of ['title','statement','rationale','priority','type']) defaults[key] = source[key]
+    defaults.derivedFrom = {id:source.id,revision:source.revision}
+  }
+  defaults.sharedProjectIds = item?.sharedProjectIds ?? []
   // Level is a draft choice. Only the parent link is saved, so the two cannot
   // disagree later. Keep the selected parent when toggling between the levels.
   if (kind === 'requirement') {
@@ -71,12 +78,16 @@ function actionFor({ kind, item }, data, projectId, requirements) {
 export function Editors({ editor, onClose, onSaved }) {
   const { state, project, busy, submit } = useApp()
   // Keep the exact linked revisions the tester saw, even if another user publishes an edit.
-  const [snapshot] = useState(() => ({ state, project, editor }))
+  const [snapshot] = useState(() => ({
+    state, editor, project:state.projects.find(p => p.id === (editor.item?.projectId || editor.projectId)) || project,
+  }))
   const { kind, item } = snapshot.editor
   const { name, collection, width } = kinds[kind]
-  const projectId = snapshot.project?.id
-  const requirements = useMemo(() => snapshot.state.requirements.filter(req => req.projectId === projectId),
-    [snapshot.state, projectId])
+  const [projectId,setHome] = useState(snapshot.project?.id)
+  const home = snapshot.state.projects.find(p=>p.id===projectId)
+  const requirements = useMemo(() => kind==='test'||kind==='run' ? snapshot.state.requirements :
+    snapshot.state.requirements.filter(req => kind==='baseline'?inProject(req,projectId):req.projectId===projectId),
+    [snapshot.state, projectId, kind])
   const affectedCount = useMemo(() => {
     if (!item || kind === 'run') return 0
     const linked = kind === 'test' ? [item] :
@@ -87,18 +98,28 @@ export function Editors({ editor, onClose, onSaved }) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const errorRef = useRef(null)
-  const title = kind === 'run' ? 'Record test result' : (item ? 'Edit ' : 'New ') + name
+  const title = editor.source ? 'Adapt requirement' : editor.system ? 'New system test' : kind === 'run' ? 'Record test result' : (item ? 'Edit ' : 'New ') + name
   const action = kind === 'run' ? 'Record result' : item ? 'Save changes' : 'Create ' + name
-  const subtitle = item ? `${item.id} · Revision ${item.revision}` :
-    kind === 'project' ? undefined : snapshot.project?.name
+  const subtitle = item ? `${item.id} · Revision ${item.revision} · ${home.name}` :
+    kind === 'project' ? undefined : home?.name
 
   function change(key, value) {
     setData(prev => ({ ...prev, [key]: value }))
     setError('')
   }
 
+  function chooseHome(id) {
+    if(Object.keys(data.attributes).length && !window.confirm('Changing the home project clears project-specific fields. Continue?'))return
+    const sharedProjectIds=data.sharedProjectIds.filter(p=>p!==id)
+    const linked=requirements.filter(r=>data.requirementIds.includes(r.id))
+    if(linked.some(r=>!overlap(r,{projectId:id,sharedProjectIds})))sharedProjectIds.push(projectId)
+    setData({...data,sharedProjectIds,attributes:{}})
+    setHome(id)
+    setError('')
+  }
+
   const field = key => ({ value: data[key], onChange: event => change(key, event.target.value) })
-  const props = { item, field, data, change, requirements }
+  const props = { item, field, data, change, requirements, home, adapted:!!editor.source }
 
   async function save(event) {
     event.preventDefault()
@@ -110,6 +131,8 @@ export function Editors({ editor, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
+      if(editor.system && !data.sharedProjectIds.length) throw Error('Choose another project for this system test.')
+      if(editor.system && !data.requirementIds.length) throw Error('Link the requirements this system test verifies.')
       const next = await submit(actionFor(snapshot.editor, data, projectId, requirements))
       const saved = item && kind !== 'run' ? next[collection].find(record => record.id === item.id)
         : next[collection].at(-1)
@@ -125,11 +148,18 @@ export function Editors({ editor, onClose, onSaved }) {
     <form className="rms-editor" onSubmit={save} aria-busy={saving}>
       <fieldset disabled={saving} className="stack">
         {(kind === 'project' || kind === 'baseline') &&
-          <ProjectFields {...props} baseline={kind === 'baseline'} project={snapshot.project} state={snapshot.state} />}
+          <ProjectFields {...props} baseline={kind === 'baseline'} project={home} state={snapshot.state} />}
+        {editor.source && <p className="rms-editor-note">Independent draft for {home.name} · Based on {editor.source.id} v{editor.source.revision}. Review the wording before saving.</p>}
         {kind === 'requirement' && <RequirementFields {...props} />}
+        {kind === 'requirement' && !editor.source && <ProjectScope home={home} ids={data.sharedProjectIds} change={ids=>change('sharedProjectIds',ids)}/>}
+        {editor.system&&<Field label="Home project" hint="Supplies the permanent ID, procedure fields and result fields.">
+          <select value={projectId} onChange={e=>chooseHome(e.target.value)}>
+            {snapshot.state.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </Field>}
         {kind === 'test' && <TestFields {...props} />}
-        {kind === 'run' && <RunFields {...props} project={snapshot.project} />}
-        {data.attributes && <AttributeFields scope={kind} definitions={definitionsFor(snapshot.project, kind)}
+        {kind === 'run' && <RunFields {...props} project={home} />}
+        {data.attributes && <AttributeFields scope={kind} definitions={definitionsFor(home, kind)}
           item={kind === 'run' ? undefined : item} edits={data.attributes}
           onChange={edits => change('attributes', edits)} />}
         {affectedCount > 0 && <p className="rms-editor-note">
@@ -148,7 +178,7 @@ export function Editors({ editor, onClose, onSaved }) {
 }
 
 function ProjectFields({ baseline, project, state, field, data, change, requirements }) {
-  const tests = baseline ? state.tests.filter(test => test.projectId === project.id) : []
+  const tests = baseline ? state.tests.filter(test => inProject(test, project.id)) : []
   const prefix = data.prefix || 'ATL'
   return <>
     {baseline && <p className="rms-editor-note">
@@ -186,7 +216,7 @@ function Choice({ label, bind, options }) {
   </Field>
 }
 
-function RequirementFields({ field, item, requirements, data, change }) {
+function RequirementFields({ field, item, requirements, data, change, adapted }) {
   const parents = useMemo(() => requirements.filter(r => !r.parentId && r.id !== item?.id), [requirements, item])
   const hasChildren = item && requirements.some(r => r.parentId === item.id)
   const parent = parents.find(r => r.id === data.parentId)
@@ -233,7 +263,7 @@ function RequirementFields({ field, item, requirements, data, change }) {
       <Choice label="Type" bind={field('type')}
         options={['Functional', 'Performance', 'Interface', 'Safety', 'Constraint', 'Usability']} />
       <Choice label="Priority" bind={field('priority')} options={['High', 'Medium', 'Low']} />
-      <Choice label="Status" bind={field('status')} options={['Draft', 'In review', 'Approved', 'Retired']} />
+      <Choice label="Status" bind={{...field('status'),disabled:adapted}} options={['Draft', 'In review', 'Approved', 'Retired']} />
     </div>
     <Field label="Rationale">
       <textarea rows={2} maxLength={10000} placeholder="Why is this needed? (optional)" {...field('rationale')} />
@@ -241,7 +271,7 @@ function RequirementFields({ field, item, requirements, data, change }) {
   </>
 }
 
-function TestFields({ item, data, field, change, requirements }) {
+function TestFields({ item, data, field, change, requirements, home }) {
   return <>
     <div className="rms-editor-grid rms-editor-title">
       <Field label="Title">
@@ -249,11 +279,17 @@ function TestFields({ item, data, field, change, requirements }) {
       </Field>
       <Owner field={field} item={item} />
     </div>
+    <ProjectScope test home={home} ids={data.sharedProjectIds} change={ids=>change('sharedProjectIds',ids)}/>
     <Field label="Preconditions">
       <textarea rows={2} maxLength={10000} placeholder="Equipment, configuration or other setup (optional)" {...field('preconditions')} />
     </Field>
     <Steps steps={data.steps} update={steps => change('steps', steps)} />
-    <Links requirements={requirements} ids={data.requirementIds} update={ids => change('requirementIds', ids)} />
+    <Links key={home.id} requirements={requirements} home={home} shared={data.sharedProjectIds} ids={data.requirementIds}
+      update={(ids,added) => {
+        change('requirementIds',ids)
+        if(added&&!overlap(added,{projectId:home.id,sharedProjectIds:data.sharedProjectIds}))
+          change('sharedProjectIds',[...data.sharedProjectIds,added.projectId])
+      }} />
   </>
 }
 
@@ -304,31 +340,46 @@ function Steps({ steps, update }) {
   </section>
 }
 
-function Links({ requirements, ids, update }) {
+function Links({ requirements, ids, update, home, shared }) {
+  const {state}=useApp()
+  const [product,filter]=useState('')
+  const names=new Map(state.projects.map(p=>[p.id,p.name]))
+  const scope={projectId:home.id,sharedProjectIds:shared}
+  const conflicts=requirements.filter(r=>ids.includes(r.id)&&!overlap(r,scope))
   const [query, setQuery] = useState('')
   // Show existing links first without shuffling rows on each click.
   const [ordered] = useState(() => {
     const initial = new Set(ids)
-    return [...requirements.filter(req => initial.has(req.id)), ...requirements.filter(req => !initial.has(req.id))]
+    const rank=r=>initial.has(r.id)?0:inProject(r,home.id)?1:2
+    return [...requirements].sort((a,b)=>rank(a)-rank(b))
   })
   const selected = new Set(ids)
   const parentIds = new Set(requirements.filter(req => !req.parentId).map(req => req.id))
-  const matches = ordered.filter(req => (req.id + ' ' + req.title).toLowerCase().includes(query.trim().toLowerCase()))
+  const matches = ordered.filter(req => (!product||inProject(req,product))&&
+    [req.id,req.title,req.statement,names.get(req.projectId)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   return <section className="rms-editor-links">
     <h3>Linked requirements <span className="muted small">{ids.length} selected</span></h3>
-    {requirements.length === 0 ? <p className="muted">No requirements in this project yet.</p> : <>
+    {!!conflicts.length&&<p className="error">Restore the project or unlink {conflicts.map(r=>r.id).join(', ')}.</p>}
+    {requirements.length === 0 ? <p className="muted">No requirements yet.</p> : <>
+      {state.projects.length>1&&<p className="muted small">Linking a requirement outside the selected projects adds its home project to this test.</p>}
+      <div className="link-search">
       <div className="rms-editor-filter">
         <I name="Search" size={15} />
-        <input type="search" placeholder="Find by ID or title" aria-label="Find requirements" value={query}
+        <input type="search" placeholder="Find by ID, title or wording" aria-label="Find requirements" value={query}
           onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }}
           onChange={event => setQuery(event.target.value)} />
+      </div>
+      {state.projects.length>1&&<select aria-label="Filter requirements by project" value={product} onChange={e=>filter(e.target.value)}>
+        <option value="">All projects</option>
+        {state.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>}
       </div>
       <div className="rms-editor-options">
         {matches.map(req => <label key={req.id}>
           <input type="checkbox" checked={selected.has(req.id)} onChange={event => {
-            update(event.target.checked ? [...ids, req.id] : ids.filter(id => id !== req.id))
+            update(event.target.checked ? [...ids, req.id] : ids.filter(id => id !== req.id),event.target.checked?req:null)
           }} />
-          <span className="muted">{!req.parentId ? 'L1' : parentIds.has(req.parentId) ? 'L2' : 'Legacy'} · {req.id}</span> {req.title}
+          <span className="muted">{!req.parentId ? 'L1' : parentIds.has(req.parentId) ? 'L2' : 'Legacy'} · {req.id}</span> {req.title}<small>{names.get(req.projectId)}</small>
         </label>)}
         {!matches.length && <p className="muted small">No matching requirements.</p>}
       </div>
@@ -341,6 +392,7 @@ function RunFields({ item, data, change, field, requirements, project }) {
   return <>
     <section className="rms-editor-run">
       <h3 data-initial-focus tabIndex={-1}>{item.title}</h3>
+      {!!item.sharedProjectIds?.length&&<p className="rms-editor-note">System test · {projectIds(item).join(' / ')}. Record one outcome for the full procedure and all linked revisions.</p>}
       {item.preconditions && <p><strong>Preconditions</strong>{' '}{item.preconditions}</p>}
       <ol>{item.steps.map((step, i) => <li key={i}>
         <p>{step.action}</p><p className="muted"><strong>Expected</strong>{' '}{step.expected}</p>

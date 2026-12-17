@@ -1,6 +1,7 @@
 import { requirementStatus, testStatus } from '../shared/domain.mjs';
 import { requirementGroups } from '../shared/hierarchy.mjs';
-import { attributeText, definitionsFor } from '../shared/attributes.mjs';
+import { dependencies, inProject, localHierarchy, projectFieldsFor, projectIds } from '../shared/projects.mjs';
+import { attributeText } from '../shared/attributes.mjs';
 
 // Files are assembled in the browser. No source data leaves this tab.
 const utf8 = new TextEncoder();
@@ -167,12 +168,12 @@ export function workbook(tables) {
 function projectData(state, projectId, users) {
   const project = state.projects.find(p => p.id === projectId);
   if (!project) throw Error('Choose a project to export.');
-  const belongs = item => item.projectId === projectId;
+  const belongs = item => inProject(item,projectId);
   const requirements = state.requirements.filter(belongs);
   // The list, matrix and printout share one parent-first ordering. Keep the
   // actual parent ID on older records that were nested below the second level.
-  const outline = requirementGroups(requirements).flatMap(({parent, children}) => [
-    {root: parent, record: parent, level: 'Level 1'},
+  const outline = requirementGroups(localHierarchy(requirements)).flatMap(({parent, children}) => [
+    {root: parent, record: parent, level: parent.externalParentId ? 'Shared child' : 'Level 1'},
     ...children.map(record => ({
       root: parent, record, level: record.parentId === parent.id ? 'Level 2' : 'Legacy descendant'
     }))
@@ -187,12 +188,14 @@ function projectData(state, projectId, users) {
     for (const id of test.requirementIds) links.get(id)?.push(test.id);
   }
   const status = new Map([
-    ...requirements.map(r => [r.id, requirementStatus(state, r)]),
+    ...requirements.map(r => [r.id, requirementStatus(state, r, projectId)]),
     ...tests.map(t => [t.id, testStatus(state, t)])
   ]);
   return {
-    project, attributes: definitionsFor(project, 'requirement'),
-    testAttributes: definitionsFor(project, 'test'), runAttributes: definitionsFor(project, 'run'),
+    project, external:dependencies(state,tests,projectId),
+    attributes: projectFieldsFor(state.projects,requirements,project,'requirement'),
+    testAttributes: projectFieldsFor(state.projects,tests,project,'test'),
+    runAttributes: projectFieldsFor(state.projects,tests,project,'run'),
     outline, tests, links, status, runs, latest,
     name: id => names.get(id) ?? (id || 'Unassigned'),
     comments: state.comments.filter(c => itemIds.has(c.itemId)),
@@ -206,15 +209,16 @@ const fieldHeader = field => (field.archived ? 'Archived attribute · ' : 'Attri
 const widthsFor = fields => fields.map(f => f.kind === 'url' ? 48 : f.kind === 'single' ? 28 : 36);
 const revisionList = run => Object.entries(run.requirementRevisions).map(([id, rev]) => id + ' v' + rev).join(', ');
 
-function requirementRows({ outline, links, name, status, attributes }) {
+function requirementRows({ outline, links, name, status, attributes }, includeSharing=false) {
   return [
     ['ID', 'Title', 'Statement', 'Level', 'Status', 'Priority', 'Owner', 'Type', 'Parent ID', 'Test IDs',
       'Verification', 'Revision', 'Rationale', 'Updated (UTC)', 'Updated by', 'Created (UTC)', 'Created by', 'Owner ID',
-      ...attributes.map(fieldHeader)],
+      ...attributes.map(fieldHeader), ...(includeSharing?['Home project','Shared with','Adapted from','Source revision']:[])],
     ...outline.map(({record:r, level}) => [
-      r.id, r.title, r.statement, level, r.status, r.priority, name(r.ownerId), r.type, r.parentId, links.get(r.id).join(', '),
+      r.id, r.title, r.statement, level, r.status, r.priority, name(r.ownerId), r.type, r.externalParentId || r.parentId, links.get(r.id).join(', '),
       status.get(r.id), r.revision, r.rationale, r.updatedAt, name(r.updatedBy), r.createdAt, name(r.createdBy), r.ownerId,
-      ...attributes.map(field => attributeText(field, r.attributes?.[field.id]))
+      ...attributes.map(field => attributeText(field, r.attributes?.[field.id])),
+      ...(includeSharing?[r.projectId,r.sharedProjectIds?.join(', '),r.derivedFrom?.id,r.derivedFrom?.revision]:[])
     ])
   ];
 }
@@ -256,6 +260,7 @@ function runFields(run, definitions) {
 function tables(data) {
   const { project, outline, tests, runs, latest, links, comments, history, baselines, name, status,
     attributes, testAttributes, runAttributes } = data;
+  const crossProject = history.filter(h=>h.snapshot.sharedProjectIds || h.snapshot.derivedFrom);
   const historyFields = [...attributes, ...testAttributes, ...runAttributes];
   const lowerTier = outline.some(({level}) => level === 'Legacy descendant') ? 'Descendant' : 'Level 2';
   // An explicit test target keeps direct parent evidence separate from its
@@ -266,7 +271,7 @@ function tables(data) {
     return (ids.length ? ids : [null]).map(id => [
       root.id, root.statement, child?.id, child?.statement,
       record.id, record.revision, status.get(record.id), id, status.get(id), latest.get(id)?.id,
-      level, record.parentId, root.title, child?.title
+      level, record.externalParentId || record.parentId, root.title, child?.title
     ]);
   });
   return [
@@ -337,7 +342,17 @@ function tables(data) {
         ...baselines.map(b => [b.id, b.name, b.description, b.requirements.length, b.tests.length,
           b.runs.length, name(b.createdBy), b.createdAt])
       ]
-    }
+    },
+    ...(crossProject.length ? [{
+      name:'Project sharing', widths:[18,14,15,32,22,15],
+      rows:[['Record','Revision','Home project','Shared with','Adapted from','Source revision'],
+        ...crossProject.map(({snapshot:r})=>[r.id,r.revision,r.projectId,r.sharedProjectIds?.join(', '),r.derivedFrom?.id,r.derivedFrom?.revision])]
+    }] : []),
+    ...(data.external.length ? [{
+      name:'Linked requirements',widths:[19,16,18,40,70,35],
+      rows:[['Requirement','Revision','Home project','Title','Statement','Test IDs'],
+        ...data.external.map(r=>[r.id,r.revision,r.projectId,r.title,r.statement,tests.filter(t=>t.requirementIds.includes(r.id)).map(t=>t.id).join(', ')])]
+    }] : [])
   ];
 }
 
@@ -353,14 +368,14 @@ export function exportFile(format, state, projectId, users, timestamp = new Date
     return { filename: `${projectId}-project-${day}.xlsx`, blob: workbook(tables(project)) };
   }
   if (format === 'csv') {
-    const csv = csvText(requirementRows(project));
+    const csv = csvText(requirementRows(project,true));
     return { filename: `${projectId}-requirements-${day}.csv`, blob: new Blob([csv], { type: 'text/csv;charset=utf-8' }) };
   }
   throw Error('Choose a supported file format.');
 }
 
 // Use text nodes throughout. Requirement text and notes are never interpreted as HTML.
-function printSpecification({ project, attributes, testAttributes, runAttributes, outline, tests, links, status, name, latest }) {
+function printSpecification({ project, external, attributes, testAttributes, runAttributes, outline, tests, links, status, name, latest }) {
   const element = (parent, tag, text, className) => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -405,14 +420,19 @@ function printSpecification({ project, attributes, testAttributes, runAttributes
     element(article, 'p', req.statement);
     detail(article, 'Rationale', req.rationale);
     detail(article, 'Owner', name(req.ownerId));
-    detail(article, 'Parent', req.parentId);
+    detail(article, 'Parent', req.externalParentId || req.parentId);
+    if(req.sharedProjectIds?.length)detail(article,'Projects',projectIds(req).join(', '));
+    if(req.derivedFrom)detail(article,'Adapted from',req.derivedFrom.id+' v'+req.derivedFrom.revision);
     detail(article, 'Verification', [status.get(req.id), ...links.get(req.id)].join('   ·   '));
     printAttributes(article, req, attributes);
   }
+  if(external.length)element(report,'h2','Linked requirements from other projects');
+  for(const req of external)element(report,'p',req.id+' v'+req.revision+' · '+req.statement);
   if (tests.length) element(report, 'h2', 'Test procedures', 'rms-new-page');
   for (const test of tests) {
     const article = itemHeader(test, [status.get(test.id)]);
     detail(article, 'Owner', name(test.ownerId));
+    if(test.sharedProjectIds?.length)detail(article,'Projects',projectIds(test).join(', '));
     detail(article, 'Requirements', test.requirementIds.join(', ') || 'None linked');
     printAttributes(article, test, testAttributes);
     detail(article, 'Preconditions', test.preconditions);

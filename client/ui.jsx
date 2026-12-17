@@ -105,3 +105,11 @@ export function ExportButton() {
   const {openExport}=useApp();
   return <button className="btn" onClick={openExport}><I name="Download"/>Export</button>;
 }
+export function ProjectMark({project}) {
+  return <span className={'project-mark art-'+project?.prefix}><svg viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="22.5" cy="9" r="3.5" fill="#ffe4b8"/>
+    <path d="M0 24L12 9l7 9 5-5 8 9v10H0Z" fill="#fff" opacity=".96"/>
+    <path d="M0 28L8 19l4 2 5-5 7 8 8-5v13H0Z" fill="#7881e4"/>
+    <path d="M0 29L12 24l4 2 6-5 10 7v4H0Z" fill="#393e9f"/>
+  </svg></span>;
+}

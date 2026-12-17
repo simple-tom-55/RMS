@@ -168,7 +168,8 @@ test('demo screens, evidence, reviews, editor forms and light role render consis
   const ctx={state,users:demoUsers,user:demoUsers[0],project,isDemo:true,isAdmin:true,canEdit:true};
   const home=screen(ctx,'root');
   assert.match(home,/Sensor sampling interval/);
-  assert.match(home,/New requirement/);
+  assert.match(home,/New system test/);
+  assert.match(screen({...ctx,page:'requirements'},'Register'),/New requirement/);
   assert.match(home,/Offline demo/);
   for(const page of ['requirements','tests','trace','mine','review','gap'])
     assert.match(screen({...ctx,page},'Register'),/<table/);
@@ -180,7 +181,8 @@ test('demo screens, evidence, reviews, editor forms and light role render consis
       assert.match(screen(ctx,'Details',{id,tab}),new RegExp(id));
   }
   const light={...ctx,user:demoUsers[2],isAdmin:false,canEdit:false};
-  assert.doesNotMatch(screen(light,'root'),/New requirement/);
+  assert.doesNotMatch(screen(light,'root'),/New system test|Reuse ATL-001/);
+  assert.doesNotMatch(screen({...light,page:'requirements'},'Register'),/New requirement/);
   assert.doesNotMatch(screen(light,'Details',{id:'ATL-001',tab:'details'}),/>Edit</);
   assert.match(screen(light,'Details',{id:'ATL-001',tab:'comments'}),/Post comment/);
   for(const editor of [{kind:'test'},{kind:'project'},{kind:'baseline'},{kind:'requirement'},
@@ -195,7 +197,7 @@ test('the offline traceability shortcut opens the matrix and keeps server naviga
   const ctx={state:seedState(),user:demoUsers[0],users:demoUsers};
   const offline=await renderer(true),hosted=await renderer(false);
   assert.ok(offline(ctx,'root').includes('class="trace-matrix"'));
-  assert.ok(hosted(ctx,'root').includes('class="register requirements full-text"'));
+  assert.ok(hosted(ctx,'root').includes('class="portfolio"'));
 });
 
 test('earlier links are marked for review without implying they are direct Level 2 children',async()=>{
@@ -276,11 +278,11 @@ test('selected attributes are visible per project in the register and alongside 
   assert.ok(!other.includes('SharePoint memo')&&!other.includes('TM-014'));
 });
 
-test('the default demo shows attributes in the register and the shortcut opens the same saved workspace',async t=>{
+test('the demo register shows attributes and the shortcut opens the same saved workspace',async t=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'location');
   const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   const data=new Map();
-  Object.defineProperty(globalThis,'location',{configurable:true,value:{hash:''}});
+  Object.defineProperty(globalThis,'location',{configurable:true,value:{hash:'#page=requirements&project=ATL'}});
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
     getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),
   }});

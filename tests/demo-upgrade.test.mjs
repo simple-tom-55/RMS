@@ -9,7 +9,7 @@ const key='rms-demo-v1';
 
 // A previously saved sample from before procedure and result attributes.
 function requirementOnly() {
-  const state=JSON.parse(JSON.stringify(seedState(opened),function(key,value) {
+  const state=JSON.parse(JSON.stringify(seedState(opened,false),function(key,value) {
     if(['testAttributes','runAttributes','testAttributeDefinitions','runAttributeDefinitions'].includes(key)) return;
     if((key==='attributes'||key==='attributeDefinitions')&&(this.testId||this.steps||this.snapshot?.steps)) return;
     return value;
@@ -118,7 +118,7 @@ test('an untouched requirement-only demo receives per-execution evidence, includ
   assert.equal(user.id,'u2');
   assert.deepEqual(state,seedState(opened));
   assert.deepEqual(saved().state,state);
-  assert.equal(state.version,old.version+1);
+  assert.equal(state.version,old.version+5);
   assert.deepEqual(state.reports[0].runIds,[state.runs.find(r=>r.testId==='ATL-T003').id]);
   const battery=state.tests.find(item=>item.id==='ATL-T003');
   const result=state.runs.find(item=>item.testId===battery.id);
@@ -144,4 +144,13 @@ test('a customized requirement-only demo keeps its own procedures, results and h
   localStorage.setItem(key,JSON.stringify({state:edited,userId:'u2'}));
   assert.deepEqual((await workspace()).state,edited);
   assert.deepEqual(saved().state,edited);
+});
+
+test('only an untouched report demo gets the connected project examples',async t=>{
+  const original=seedState(opened,false);
+  cache(t,original);
+  assert.deepEqual((await workspace()).state,seedState(opened));
+  original.requirements[0].statement='Preserve this local edit';
+  localStorage.setItem(key,JSON.stringify({state:original,userId:'u2'}));
+  assert.deepEqual((await workspace()).state,original);
 });

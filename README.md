@@ -4,7 +4,7 @@ RMS (Requirement Management System) is a self-hosted tool for managing requireme
 
 **[Launch live demo][demo]** · **[Download offline demo (ZIP)][offline]** · **[Self-host RMS](#run-the-authenticated-app)**
 
-Try the fictional Atlas project in your browser. No installation or sign-in is required. Jump straight to [custom attributes][attributes], [traceability][trace], [test results][results] or the [sample test report][reports].
+Explore three fictional products in [All projects][demo]. No installation or sign-in is required. Jump straight to [custom attributes][attributes], [traceability][trace], [test results][results] or the [sample test report][reports].
 
 **Use sample data only.** The demo keeps edits in your browser when storage is available. It has no connection to a shared RMS workspace.
 
@@ -31,9 +31,25 @@ Use your browser’s **Back** and **Forward** buttons to revisit records and tab
 
 The live demo shortcuts share the same browser storage. Downloaded copies and local previews have separate storage. Moving the file, switching browsers or using private browsing can change access to saved edits. Use **Export → Workspace JSON** to keep a copy. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements.
 
+## Reuse work across product lines
+
+Workspaces with several projects open in **All projects**. Select a product card to narrow the list, or choose **Shared** to see records used by more than one product. The first project shown for a record is its home. It supplies the permanent ID and custom fields. Sharing changes which registers and reports use a record. All workspace members already have read access across projects.
+
+| When you need | Choose | What happens |
+| --- | --- | --- |
+| Identical wording across products | **Reuse → Share original** | Each selected project uses one requirement ID, discussion, approval status and revision history. Changes apply everywhere. Verification is calculated separately for each project. |
+| Similar wording with local differences | **Reuse → Adapt as draft** | Pick the destination and review the wording. The draft gets a new ID and a link to the source revision. Ownership, attributes, hierarchy and tests are independent. The draft indicates when the source advances. |
+| A single end-to-end procedure | **New system test** or **Test cases → Edit** | Select participating projects and link their requirements. Selecting a requirement outside the current selection adds its home project. One execution records one outcome against the complete set of linked revisions. |
+
+**Try the example.** Open **All projects → Shared → BLM-T003**. The test checks that Bloom stops irrigation on schedule and Harbor reports the metered volume. Under **Results**, see the four revisions exercised together. Open **HBR-001** to compare verification in the two products. **BLM-007** shows a separate draft adapted from **HBR-002**. Earlier demos with local edits keep those edits and may lack the new examples.
+
+A project-specific procedure contributes only to that project's verification. Use separate procedures when products need independent outcomes. Sharing or unsharing a record creates a revision and makes earlier results stale. Remove or update incompatible test links before withdrawing a requirement from a project. Existing runs and reports keep their original revision references. Each participating project can report the runs performed while it was included on the procedure.
+
+Project baselines freeze shared records and the additional requirements needed to assess system tests. The workbook includes sharing history and linked requirements from other projects when applicable. CSV includes project membership and draft origins. Workspace JSON preserves the complete relationships.
+
 ## Write and review two levels
 
-Each project represents one product line. Start with a **Level 1** requirement describing an outcome the product must provide. Give each independently verifiable part of that outcome a **Level 2** requirement. Every child belongs to one Level 1 requirement in the same project. Add a child in **Traceability** to preselect the parent, or choose a level in **New requirement**. IDs stay fixed when a child moves between parents. The new revision records the change. Move the children first if a parent needs to become a child.
+Each project represents one product line. Start with a **Level 1** requirement describing an outcome the product must provide. Give each independently verifiable part of that outcome a **Level 2** requirement. Every child has one Level 1 parent in its home project. Sharing a child alone shows its home parent for context in the receiving traceability matrix. Add a child in **Traceability** to preselect the parent, or choose a level in **New requirement**. IDs stay fixed when a child moves between parents. The new revision records the change. Move the children first if a parent needs to become a child.
 
 **Requirements** is the searchable register. Use **Filter → Level** to review one tier at a time. Enable the **Parent** column to see the link. Both the register and **Traceability** start with **Full text** on. Select and copy complete statements directly, or turn off **Full text** to scan the titles. **Columns** remembers each project and view separately in this browser when storage is available.
 
@@ -43,7 +59,7 @@ A parent's own tests appear beneath its statement. Each child's tests and verifi
 
 ## Customize requirement attributes
 
-Open **Requirements → Attributes → New attribute**. A field belongs to one product line and is immediately available on both requirement levels, including existing records. Administrators and full users manage definitions and values. Light users can inspect them, choose columns, filter, export and comment. There are no private fields.
+Open **Requirements → Attributes → New attribute**. A field belongs to one product line and is available on both levels of requirements created there. Manage shared records’ fields and bulk updates in their home project. Administrators and full users manage definitions and values. Light users can inspect them, choose columns, filter, export and comment. There are no private fields.
 
 | Field type | Atlas example | What the author enters |
 | --- | --- | --- |
@@ -81,7 +97,7 @@ Open HTTP or HTTPS links in a new tab. Copy an `s3://bucket/path/` location into
 [Open the Atlas report][reports] in the live demo. **ATL-R001** covers a 321-hour battery test against a 336-hour minimum. It includes a comparison plot and an original lab PDF. Existing edited demos retain their work and may have no sample report.
 
 1. Select **Test reports → New report** or **Test cases → Results → Create report** on a specific execution. Select the runs to include. For a review of a retry, select both the failed and passing attempts. **Add latest per test** adds each matching test's latest result only.
-2. RMS fills in the requirement IDs, statements, test procedures, notes and result fields from the revisions that were tested. Use **Insert reference** to cite these in the summary, environment or conclusion. Check warnings about IDs that do not match the selected runs. The warning is advisory and covers IDs that use the current project's prefix.
+2. RMS fills in the requirement IDs, statements, test procedures, notes and result fields from the revisions that were tested. Use **Insert reference** to cite these in the summary, environment or conclusion. Check warnings about IDs that do not match the selected runs. The warning is advisory and covers IDs that use a workspace project prefix.
 3. Paste screenshots, drop files or choose PNG, JPEG and PDF files. Add a caption for each. Use **Create report** to save and preview. Subsequent edits create numbered revisions. Select any revision to view or export it, including its original files. The **Links** tab of a requirement or test shows related reports.
 4. Choose **Word**, **PDF** or **Evidence ZIP**. On a hosted server, **Copy report link** returns to the displayed revision after sign-in. Test and requirement links open the current records, while the report retains the exact earlier wording.
 

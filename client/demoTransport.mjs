@@ -35,7 +35,12 @@ function beforeTestFields(sample) {
 
 function upgradeAtlas(state) {
   const atlas=state.projects?.[0];
-  if(state.schema!==1||atlas?.id!=='ATL'||atlas.testAttributes||atlas.runAttributes||state.version<90) return state;
+  if(state.schema!==1||atlas?.id!=='ATL'||state.version<90) return state;
+  if(atlas.testAttributes||atlas.runAttributes) {
+    if(state.version!==97)return state;
+    const opened=Date.parse(atlas.createdAt)+30*86400000;
+    return Number.isFinite(opened)&&JSON.stringify(state)===JSON.stringify(seedState(opened,false))?seedState(opened):state;
+  }
   if(atlas.attributes&&state.version!==96) return state;
 
   // The original 90-action demo created Atlas exactly 30 days before opening.
@@ -43,7 +48,7 @@ function upgradeAtlas(state) {
   const start=Date.parse(atlas.createdAt);
   if(!Number.isFinite(start)) return state;
   const sample=seedState(start+30*86400000);
-  const prior=beforeTestFields(sample);
+  const prior=beforeTestFields(seedState(start+30*86400000,false));
   if(atlas.attributes) return JSON.stringify(state)===JSON.stringify(prior)?sample:state;
   if(state.requirements.some(r=>r.projectId==='ATL'&&r.attributes)) return state;
   const fields=prior.projects[0].attributes;

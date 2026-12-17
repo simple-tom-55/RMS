@@ -1,3 +1,5 @@
+import {inProject,projectRuns} from '../shared/projects.mjs';
+import {ProjectLinks} from './Projects.jsx';
 import { useState } from 'react';
 import { requirementStatus, testStatus } from '../shared/domain.mjs';
 import { definitionsFor } from '../shared/attributes.mjs';
@@ -10,20 +12,23 @@ function Steps({steps}){
   </li>)}</ol>;
 }
 export function Snapshot({item,attributeDefinitions}) {
-  const {project}=useApp();
+  const {project,state}=useApp();
+  const home=state.projects.find(p=>p.id===item.projectId)||project;
   return <div className="snapshot">
     <strong>{item.title}</strong><Owner id={item.ownerId}/>
+    {!!item.sharedProjectIds?.length&&<p>Shared with {item.sharedProjectIds.join(', ')}</p>}
+    {item.derivedFrom&&<p>Adapted from {item.derivedFrom.id} v{item.derivedFrom.revision}</p>}
     {item.steps?<><p>{item.preconditions}</p><Steps steps={item.steps}/><p>Requirements · {item.requirementIds.join(', ')||'None'}</p></>:
       <><div className="row wrap"><Badge value={item.status}/><Priority value={item.priority}/>{item.type}</div>
         <p>{item.statement}</p>{item.rationale&&<p>Rationale · {item.rationale}</p>}<p>Parent · {item.parentId||'None'}</p></>}
-    <AttributeDetails item={item} definitions={attributeDefinitions??definitionsFor(project,item.steps?'test':'requirement')}
+    <AttributeDetails item={item} definitions={attributeDefinitions??definitionsFor(home,item.steps?'test':'requirement')}
       includeArchived={!!attributeDefinitions} heading={item.steps?'Test case attributes':'Attributes'}/>
   </div>;
 }
 function Revisions({item}) {
   const {state,users}=useApp();
   const entries=state.history.filter(r=>r.itemId===item.id).reverse();
-  const fields={title:'Title',statement:'Statement',ownerId:'Owner',rationale:'Rationale',status:'Status',type:'Type',priority:'Priority',parentId:'Parent',requirementIds:'Linked requirements',preconditions:'Preconditions',steps:'Steps'};
+  const fields={title:'Title',statement:'Statement',ownerId:'Owner',rationale:'Rationale',status:'Status',type:'Type',priority:'Priority',parentId:'Parent',requirementIds:'Linked requirements',sharedProjectIds:'Shared with',preconditions:'Preconditions',steps:'Steps'};
   function value(key,v){
     if(key==='ownerId')return users.find(u=>u.id===v)?.name||'Unassigned';
     if(key==='steps')return <Steps steps={v}/>;
@@ -77,7 +82,9 @@ export function RunEvidence({run,definitions}) {
   </div>;
 }
 function Runs({item}) {
-  const {state,users,canEdit,go}=useApp();
+  const {state,users,canEdit,go,project}=useApp();
+  const eligible=new Set(projectRuns(state,project.id).map(r=>r.id));
+  const home=state.projects.find(p=>p.id===item.projectId);
   const runs=state.runs.filter(r=>r.testId===item.id).reverse();
   if(!runs.length)return <Empty icon="Play" title="Not run" text="Record a result after following the test procedure."/>;
   return <div className="stack">{runs.map(r=>
@@ -88,7 +95,7 @@ function Runs({item}) {
       <small>Recorded by {users.find(u=>u.id===r.authorId)?.name} · Procedure v{r.testRevision}</small>
       {!!Object.keys(r.requirementRevisions).length&&<small>Linked revisions · {Object.entries(r.requirementRevisions).map(([id,v])=>id+' v'+v).join(' · ')}</small>}
       <div className="run-reports">
-        {canEdit&&<button className="link" onClick={()=>go({page:'reports',startRun:r.id})}><I name="FilePlus2" size={14}/>Create report</button>}
+        {canEdit&&<button className="link" onClick={()=>go({page:'reports',project:eligible.has(r.id)?project.id:item.projectId,startRun:r.id})}><I name="FilePlus2" size={14}/>Create report{!eligible.has(r.id)&&' in '+home.name}</button>}
         {state.reports?.filter(report=>report.runIds.includes(r.id)).map(report=>
           <Link className="link" key={report.id} title={report.title} to={{report:report.id}}><I name="FileCheck2" size={14}/>{report.id} · v{report.revision}</Link>)}
       </div>
@@ -98,32 +105,33 @@ function RecordRow({item,showStatement}) {
   const {state}=useApp();
   return <Link className="record-row" to={{item:item.id}}>
     <span className="mono">{item.id}</span>
-    <span>{item.title}{showStatement&&<span className="related-statement">{item.statement}</span>}</span>
+    <span>{item.title}{!!item.steps&&<small className="record-products">{[item.projectId,...(item.sharedProjectIds||[])].join(' / ')}</small>}{showStatement&&<span className="related-statement">{item.statement}</span>}</span>
     <Badge plain value={item.steps?testStatus(state,item):item.status}/><I name="ChevronRight" size={15}/>
   </Link>;
 }
 function Related({item,linked,full,parent}) {
   const {canEdit,edit,state,project}=useApp();
   const test=!!item.steps;
+  const home=state.projects.find(p=>p.id===item.projectId)||project;
   const relevantRuns=full?new Set(state.runs.filter(r=>test?r.testId===item.id:Object.hasOwn(r.requirementRevisions,item.id)).map(r=>r.id)):null;
   const reports=full&&state.reports?.filter(report=>report.runIds.some(id=>relevantRuns.has(id)));
   const children=!test&&full ? state.requirements.filter(r=>r.parentId===item.id) : [];
   return <>
-    {full&&<AttributeDetails item={item} definitions={definitionsFor(project,test?'test':'requirement')} linksOnly/>}
+    {full&&<AttributeDetails item={item} definitions={definitionsFor(home,test?'test':'requirement')} linksOnly/>}
     {!test&&full&&item.parentId&&<section className="related">
       <h3>{parent&&!parent.parentId?'Level 1 parent':'Previous parent link'}</h3>
       {parent?<RecordRow item={parent} showStatement/>:<small>Parent {item.parentId} is unavailable.</small>}
     </section>}
     {!test&&full&&(!item.parentId||children.length>0)&&<section className="related">
       <div className="split"><h3>{item.parentId?'Children outside the two levels':'Level 2 children'} · {children.length}</h3>
-        {canEdit&&!item.parentId&&<button className="link" onClick={()=>edit({kind:'requirement',parentId:item.id})}><I name="Plus" size={14}/>New child</button>}
+        {canEdit&&!item.parentId&&<button className="link" onClick={()=>edit({kind:'requirement',parentId:item.id,projectId:item.projectId})}><I name="Plus" size={14}/>New child</button>}
       </div>
       {children.map(r=><RecordRow item={r} key={r.id} showStatement/>)}
       {!children.length&&<small>No child requirements</small>}
     </section>}
     <section className="related">
       <div className="split"><h3>Linked {test?'requirements':'test cases'} · {linked.length}</h3>
-        {canEdit&&<button className="link" onClick={()=>edit(test?{kind:'test',item}:{kind:'test',requirementId:item.id})}>
+        {canEdit&&<button className="link" onClick={()=>edit(test?{kind:'test',item}:{kind:'test',requirementId:item.id,projectId:inProject(item,project.id)?project.id:item.projectId})}>
           <I name={test?'Pencil':'Plus'} size={14}/>{test?'Edit links':'New test'}</button>}
       </div>
       {linked.map(x=><RecordRow key={x.id} item={x} showStatement={test&&full}/>)}
@@ -155,7 +163,8 @@ export function Details({id,tab,close}) {
   const comments=state.comments.filter(c=>c.itemId===id);
   const linked=test?state.requirements.filter(r=>item.requirementIds.includes(r.id)):state.tests.filter(t=>t.requirementIds.includes(id));
   const tabs=[['details',test?'Procedure':'Details'],['links','Links'],...(test?[['runs','Results']]:[]),['comments','Comments'],['history','History']];
-  const status=test?testStatus(state,item):requirementStatus(state,item);
+  const home=state.projects.find(p=>p.id===item.projectId)||project;
+  const status=test?testStatus(state,item):requirementStatus(state,item,inProject(item,project.id)?project.id:item.projectId);
   return <Modal drawer width={600} title={<span className="row"><I name={test?'FlaskConical':'NotebookText'} size={18}/><span className="mono">{id}</span><span className="rev-tag">v{item.revision}</span>
     <button className="btn ghost sm" onClick={copyReference}>
       <I name={copyState==='Copied'?'Check':isDemo?'Copy':'Link2'} size={14}/>
@@ -168,10 +177,12 @@ export function Details({id,tab,close}) {
         <Badge value={test?status:item.status}/>
         {!test&&<Priority value={item.priority}/>}
         {canEdit&&<><button className="btn sm edit" onClick={()=>edit({kind:test?'test':'requirement',item})}><I name="Pencil" size={14}/>Edit</button>
+          {state.projects.length>1&&<button className="btn sm" onClick={()=>edit({kind:'share',item})}><I name="Network" size={14}/>{test?'Share':'Reuse'}</button>}
           {test&&<button className="btn primary sm" onClick={()=>edit({kind:'run',item})}><I name="Play" size={14}/>Record result</button>}</>}
       </div>
       <nav className="tabs" aria-label="Record information">{tabs.map(([key,label])=>
         <Link key={key} to={{item:id,tab:key}} aria-current={selected===key?'page':undefined}>{label}{key==='comments'&&!!comments.length&&<b>{comments.length}</b>}</Link>)}</nav>
+      {(selected==='details'||selected==='links')&&<ProjectLinks item={item}/>}
       {status==='Stale'&&<p className="stale">The procedure or a linked requirement changed after testing. Run the affected tests again.</p>}
       {selected==='details'&&<div className="stack record-details">
         {test?<>{item.preconditions&&<section><h3>Preconditions</h3><p>{item.preconditions}</p></section>}<section><h3>Procedure</h3><Steps steps={item.steps}/></section></>:
@@ -182,7 +193,7 @@ export function Details({id,tab,close}) {
           {!test&&<><span>Type</span><div>{item.type}</div><span>Verification</span><div><Badge value={status} plain/></div></>}
           <span>Updated</span><div>{dateTime(item.updatedAt)}</div>
         </div>
-        <AttributeDetails item={item} definitions={definitionsFor(project,test?'test':'requirement')}
+        <AttributeDetails item={item} definitions={definitionsFor(home,test?'test':'requirement')}
           heading={test?'Test case attributes':'Attributes'}/>
         <Related item={item} linked={linked}/>
       </div>}

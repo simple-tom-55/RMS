@@ -242,3 +242,37 @@ test('hosted results and reports use the same evidence, version and access rules
   assert.equal((await submit(5,actions.at(-1))).status,409);
   assert.equal((await submit(6,{type:'saveReport',projectId,data:{title:'Bad run',runIds:['run-2']}})).status,400);
 });
+
+test('shared system evidence survives the authenticated API and SQLite restore',async t=>{
+  const {request,login,dir,options,db}=await fixture(t);
+  const admin=await login();
+  const account={email:'read@example.org',name:'Reader',password:password(),role:'light'};
+  assert.equal((await request('/api/users',account,admin)).status,200);
+  const light=await login(account);
+  const requirement=projectId=>({type:'createRequirement',projectId,data:{title:'Clock',
+    statement:'Show UTC.',type:'Functional',priority:'High',status:'Approved'}});
+  const actions=[
+    project,{type:'createProject',data:{prefix:'UI',name:'Display'}},
+    requirement('DM'),requirement('UI'),
+    {type:'updateRequirement',id:'DM-001',revision:1,data:{...requirement('DM').data,sharedProjectIds:['UI']}},
+    {type:'createTest',projectId:'UI',data:{title:'Compare clocks',sharedProjectIds:['DM'],
+      requirementIds:['DM-001','UI-001'],steps:[{action:'Read clocks',expected:'Both show UTC.'}]}},
+    {type:'run',testId:'UI-T001',testRevision:1,requirementRevisions:{'DM-001':2,'UI-001':1},result:'Passed'},
+    {type:'saveReport',projectId:'DM',data:{title:'Comparison',runIds:['run-1']}},
+    {type:'baseline',projectId:'DM',name:'System trial'},
+  ];
+  for(const [version,action] of actions.entries()){
+    assert.equal((await request('/api/actions',{version,action},light)).status,403);
+    const result=await request('/api/actions',{version,action},admin);
+    assert.equal(result.status,200,result.body.error);
+  }
+  const {state}=(await request('/api/workspace',undefined,light)).body;
+  assert.deepEqual(state.requirements[0].sharedProjectIds,['UI']);
+  assert.equal(state.baselines[0].dependencies[0].id,'UI-001');
+  assert.equal(state.reports[0].projectId,'DM');
+  assert.equal((await request('/api/backup',{},admin)).status,200);
+  const restored=config({DATA_DIR:join(dir,'restored')});
+  restore(restored,join(options.backupDir,listBackups(options)[0].name));
+  const copy=connect(restored.dbPath);
+  try{verify(copy);assert.deepEqual(workspace(copy),workspace(db));}finally{copy.close();}
+});

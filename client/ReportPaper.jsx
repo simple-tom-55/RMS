@@ -1,3 +1,4 @@
+import {projectIds} from '../shared/projects.mjs';
 import { reportReferences } from './reportCitations.mjs';
 import { Badge, I, Link, useApp } from './ui.jsx';
 import { attributeText, safeLink } from '../shared/attributes.mjs';
@@ -77,6 +78,7 @@ function Run({entry}) {
     <div className="paper-run-head">
       <div className="paper-line"><h3><Record item={test}/> {test.title}</h3><Badge value={run.result}/></div>
       <p className="paper-meta">{run.id} · Recorded by {authorName} · <Time iso={run.createdAt}/></p>
+      {!!test.sharedProjectIds?.length&&<p className="paper-meta">System test · {projectIds(test).join(' / ')}</p>}
       <div className="paper-refs"><strong>Requirements</strong>
         {requirements.length?requirements.map(req=><Record key={req.id} item={req}/>):'None linked to this run'}
       </div>

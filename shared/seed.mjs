@@ -11,7 +11,7 @@ export const demoUsers = [
   role, active: true,
 }));
 
-export function seedState(anchor = Date.now()) {
+export function seedState(anchor = Date.now(), connected = true) {
   let state = emptyState();
   let projectId, time, spacing;
   function start(hoursAgo, minutesBetween) {
@@ -370,5 +370,26 @@ export function seedState(anchor = Date.now()) {
     runIds:[state.runs.find(r=>r.testId==='ATL-T003').id],
     attachments:sampleAttachments,
   }});
+  if (connected) {
+    projectId='HBR';
+    revise(1,4,{sharedProjectIds:['BLM']});
+    projectId='BLM';
+    apply({type:'createRequirement',projectId,data:{
+      title:'Zone usage update interval',parentId:'BLM-003',type:'Performance',priority:'Medium',
+      ownerId:'u6',status:'Draft',derivedFrom:{id:'HBR-002',revision:1},
+      statement:'The controller shall update the zone total within five minutes of valve closure.',
+      rationale:'An operator checks water usage between consecutive zones.',
+    }},6);
+    apply({type:'createTest',projectId,data:{
+      title:'Irrigation and metering end to end',ownerId:'u6',sharedProjectIds:['HBR'],
+      requirementIds:['BLM-003','BLM-006','HBR-001','HBR-002'],
+      preconditions:'Connect a Bloom zone to a Harbor meter. Set the garden total to zero.',
+      steps:[
+        {action:'Schedule 06:05–06:20 and simulate 30 L of flow.',expected:'Flow starts at 06:05 and stops by 06:20:01.'},
+        {action:'Open the daily Harbor dashboard at 06:35.',expected:'The garden total for today is 30 L.'},
+      ],
+    }},6);
+    run(3,'Passed','The valve shut after 0.4 s. Harbor displayed 30 L after 90 s.',6);
+  }
   return state;
 }

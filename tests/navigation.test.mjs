@@ -19,7 +19,7 @@ test('internal links stay on the same file or deployment path and restore the se
       assert.deepEqual(read(target.hash),view);
     }
   }
-  assert.equal(routeHash({...read(''),startRun:'run-1',title:'Draft',notes:'Private'}),'#page=requirements&project=ATL');
+  assert.equal(routeHash({...read('#page=requirements'),startRun:'run-1',title:'Draft',notes:'Private'}),'#page=requirements&project=ATL');
 });
 
 test('record references select the right project and preserve hosted report revisions',()=>{
@@ -69,7 +69,8 @@ test('the demo renders real destinations for titles, IDs, navigation, tabs and r
     globalThis.location.hash=hash;
     return render({state,user:demoUsers[0],users:demoUsers},'root');
   };
-  const register=root('');
+  assert.match(root(''),/All projects/);
+  const register=root('#page=requirements&project=ATL');
   assert.match(register,/<a [^>]*href="#page=trace&amp;project=ATL">.*?Traceability<\/a>/);
   assert.match(register,/<a [^>]*href="#page=requirements&amp;project=ATL&amp;item=ATL-001">ATL-001<\/a>/);
   assert.match(register,/<a href="#page=requirements&amp;project=ATL&amp;item=ATL-001">Sensor sampling interval and accuracy<\/a>/);

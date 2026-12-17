@@ -2,6 +2,7 @@
 // JSON values. Each successful transition appends to the audit trail and replaces
 // only the collections it edits. Never trust identity or timestamps from actions.
 import {definitionKey, definitionsFor, safeLink, safeS3} from './attributes.mjs';
+import {dependencies, inProject, overlap, projectFieldsFor} from './projects.mjs';
 import {saveReport} from './reports.mjs';
 
 export function emptyState() {
@@ -46,7 +47,7 @@ function lookup(records, id, label) {
 const traceIndexes = new WeakMap();
 function traceIndex(state) {
   if (!traceIndexes.has(state)) {
-    const requirements = new Map(state.requirements.map(item => [item.id, item]));
+    const requirements = new Map([...state.requirements,...(state.dependencies ?? [])].map(item => [item.id, item]));
     const latestRuns = new Map(state.runs.map(run => [run.testId, run]));
     const testsByRequirement = new Map();
     for (const test of state.tests) {
@@ -279,7 +280,34 @@ function requirementFields(requirements, input, id) {
   };
 }
 
-function testFields(requirements, input) {
+function sharing(state, input, previous, projectId, isTest) {
+  const ids = input.sharedProjectIds === undefined ? previous?.sharedProjectIds ?? [] : input.sharedProjectIds;
+  check(Array.isArray(ids) && new Set(ids).size === ids.length && !ids.includes(projectId),
+    'Select each additional project only once.');
+  const sharedProjectIds = state.projects.filter(p => ids.includes(p.id)).map(p => p.id);
+  check(sharedProjectIds.length === ids.length, 'Choose existing projects to share with.');
+  const fields = sharedProjectIds.length || previous?.sharedProjectIds ? {sharedProjectIds} : {};
+  if (!isTest && previous) {
+    for (const test of state.tests) {
+      if (test.requirementIds.includes(previous.id)) {
+        check(overlap({projectId,sharedProjectIds}, test),
+          'Update the links on ' + test.id + ' before removing this project.');
+      }
+    }
+  }
+  if (previous?.derivedFrom) fields.derivedFrom = previous.derivedFrom;
+  if (!isTest && !previous && input.derivedFrom !== undefined) {
+    const reference = object(input.derivedFrom, 'source requirement');
+    const source = lookup(state.requirements,reference.id,'source requirement');
+    check(source.projectId !== projectId && source.revision === reference.revision,
+      'Select a current source revision from another project.');
+    check(input.status === 'Draft', 'An adapted requirement must start as a draft.');
+    fields.derivedFrom = {id:source.id,revision:source.revision};
+  }
+  return fields;
+}
+
+function testFields(requirements, input, scope) {
   const {steps, requirementIds} = input;
   check(Array.isArray(steps) && steps.length > 0 && steps.length <= 200,
     'Provide 1–200 test steps.');
@@ -295,7 +323,9 @@ function testFields(requirements, input) {
       };
     }),
     requirementIds: requirementIds.map(id => {
-      check(requirements.has(id), 'Link only requirements in this project.');
+      const requirement = requirements.get(id);
+      check(requirement && overlap(requirement, scope),
+        'Include the project for ' + id + ' in this test or remove the link.');
       return id;
     }),
   };
@@ -314,8 +344,9 @@ function saveItem(state, action, actor, users, now) {
   const project = lookup(state.projects, previous ? previous.projectId : action.projectId, 'project');
   const projectId = project.id;
   const id = previous?.id ?? projectItemId(projectId, records, isTest ? 'T' : '');
+  const membership = sharing(state, input, previous, projectId, isTest);
   const requirements = new Map(state.requirements
-    .filter(req => req.projectId === projectId).map(req => [req.id, req]));
+    .filter(req => isTest || req.projectId === projectId).map(req => [req.id, req]));
   const ownerId = input.ownerId ?? '';
   if (ownerId !== '' && ownerId !== previous?.ownerId) {
     check(lookup(users, ownerId, 'owner').active, 'Select an active owner.');
@@ -323,7 +354,8 @@ function saveItem(state, action, actor, users, now) {
   const fields = {
     title: text(input.title, 'a title', 180, true),
     ownerId,
-    ...(isTest ? testFields(requirements, input) : requirementFields(requirements, input, id)),
+    ...membership,
+    ...(isTest ? testFields(requirements, input, {projectId,...membership}) : requirementFields(requirements, input, id)),
   };
   const definitions = definitionsFor(project, isTest ? 'test' : 'requirement');
   const values = attributeValues(definitions, input.attributes, previous?.attributes);
@@ -393,9 +425,10 @@ export function testStatus(state, test) {
   return isCurrent(state, test, run) ? run.result : 'Stale';
 }
 
-export function requirementStatus(state, req) {
-  const tests = traceIndex(state).testsByRequirement.get(req.id);
-  if (!tests) return 'Unlinked';
+export function requirementStatus(state, req, projectId = state.projectId ?? req.projectId) {
+  if (!inProject(req,projectId)) return 'Unlinked';
+  const tests = traceIndex(state).testsByRequirement.get(req.id)?.filter(t => inProject(t, projectId));
+  if (!tests?.length) return 'Unlinked';
   const statuses = new Set(tests.map(test => testStatus(state, test)));
   return ['Failed', 'Blocked', 'Stale', 'Not run', 'Passed'].find(status => statuses.has(status));
 }
@@ -403,21 +436,22 @@ export function requirementStatus(state, req) {
 function captureBaseline(state, action, actor, now) {
   const project = lookup(state.projects, action.projectId, 'project');
   const projectId = project.id;
-  const inProject = record => record.projectId === projectId;
   const name = text(action.name, 'a baseline name', 100, true);
-  uniqueName(state.baselines.filter(inProject), name);
-  const requirements = state.requirements.filter(inProject);
-  const tests = state.tests.filter(inProject);
+  uniqueName(state.baselines.filter(b => b.projectId === projectId), name);
+  const requirements = state.requirements.filter(r => inProject(r,projectId));
+  const tests = state.tests.filter(t => inProject(t,projectId));
   check(requirements.length || tests.length, 'Add a requirement or test before capturing a baseline.');
+  const external = dependencies(state, tests, projectId);
   const latest = new Set(tests.map(test => latestRun(state, test)));
   const runs = state.runs.filter(run => latest.has(run));
   return structuredClone({
     id: 'baseline-' + (state.baselines.length + 1), projectId, name,
     description: text(action.description, 'a description'), createdAt: now, createdBy: actor.id,
     requirements, tests, runs,
-    attributeDefinitions: definitionsFor(project),
-    testAttributeDefinitions: definitionsFor(project, 'test'),
-    runAttributeDefinitions: definitionsFor(project, 'run'),
+    ...(external.length ? {dependencies:external} : {}),
+    attributeDefinitions: projectFieldsFor(state.projects,requirements,project,'requirement'),
+    testAttributeDefinitions: projectFieldsFor(state.projects,tests,project,'test'),
+    runAttributeDefinitions: projectFieldsFor(state.projects,tests,project,'run'),
   });
 }
 

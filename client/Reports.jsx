@@ -1,3 +1,4 @@
+import { projectRuns } from '../shared/projects.mjs';
 import { useRef, useState } from 'react';
 import { Link, useApp, I, Empty, Heading, dateTime } from './ui.jsx';
 import { ReportEditor } from './ReportEditor.jsx';
@@ -9,8 +10,7 @@ function ReportLibrary({reports,onCreate}) {
   const {state,canEdit,users,project}=useApp();
   const [query,setQuery]=useState('');
   const runs=new Map(state.runs.map(run=>[run.id,run]));
-  const tested=new Set(state.runs.map(run=>run.testId));
-  const hasRuns=state.tests.some(t=>t.projectId===project.id && tested.has(t.id));
+  const hasRuns=projectRuns(state,project.id).length>0;
   const files=new Map((state.reportFiles||[]).map(file=>[file.id,file.name]));
   const cards=reports.map(report=>{
     const selected=report.runIds.map(id=>runs.get(id));

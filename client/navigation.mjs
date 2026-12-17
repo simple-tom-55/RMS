@@ -4,7 +4,7 @@ export const sections = [
   ['reports','FileCheck2','Test reports'],['baselines','Layers','Baselines'],['activity','History','Activity'],
 ];
 export const views=[['mine','UserRound','Assigned to me'],['review','Clock3','In review'],['gap','Link2Off','Missing tests']];
-export const labels=Object.fromEntries([...sections,...views,['settings','','Settings']].map(([id,,title])=>[id,title]));
+export const labels=Object.fromEntries([...sections,...views,['all','','All projects'],['settings','','Settings']].map(([id,,title])=>[id,title]));
 
 export function plainClick(e) {
   return !e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey;
@@ -26,9 +26,12 @@ export function readRoute(hash,state,demo) {
   const item=itemId&&(state.requirements.find(r=>r.id===itemId)||state.tests.find(t=>t.id===itemId));
   const report=reportId&&state.reports?.find(r=>r.id===reportId);
   const requested=state.projects.find(p=>p.id===params.get('project'));
-  const project=item?.projectId||report?.projectId||requested?.id||state.projects[0]?.id;
   const page=params.get('page');
-  const route={project,page:Object.hasOwn(labels,page)?page:item?.steps?'tests':'requirements'};
+  // A drawer can show a record from another project without losing the view underneath.
+  const project=report?.projectId||(Object.hasOwn(labels,page)&&requested?.id)||item?.projectId||requested?.id||state.projects[0]?.id;
+  const landing=state.projects.length>1?'all':'requirements';
+  const route={project,page:Object.hasOwn(labels,page)?page:item?(item.steps?'tests':'requirements'):landing};
+  if(route.page==='all'&&requested&&params.get('scope')==='project')route.scope='project';
   if(report&&report.projectId===project){
     route.page='reports';
     route.report=report.id;
@@ -60,7 +63,7 @@ export function destination(current,to) {
 
 export function routeHash(route) {
   const params=new URLSearchParams();
-  for(const key of ['page','project','section','report','revision','baseline','compare','item','tab']){
+  for(const key of ['page','project','scope','section','report','revision','baseline','compare','item','tab']){
     const value=route[key];
     if(key==='tab'&&value==='details'||key==='section'&&value==='members')continue;
     if(value!=null&&value!=='')params.set(key,value);

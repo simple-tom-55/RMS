@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, useApp, Link, I, Avatar, Brand, roleName, Field, Popover, Empty, Modal } from './ui.jsx';
+import { App, useApp, Link, I, Avatar, ProjectMark, Brand, roleName, Field, Popover, Empty, Modal } from './ui.jsx';
 import { api, workspace, writeAction } from 'rms-transport';
 import { sections, views, labels, readRoute, destination, routeHash, parentRoute, panelDepth } from './navigation.mjs';
+import { AllProjects, ShareDialog } from './Projects.jsx';
+import { inProject } from '../shared/projects.mjs';
 import { Settings } from './Settings.jsx';
 import { Editors } from './Editors.jsx';
 import { Register, Overview, Baselines, Activity } from './Workspace.jsx';
@@ -11,7 +13,7 @@ import { searchWorkspace } from './attributeView.mjs';
 import { Reports } from './Reports.jsx';
 import { exportData } from './exports.mjs';
 
-const pages={overview:Overview,reports:Reports, activity:Activity, baselines:Baselines, settings:Settings};
+const pages={all:AllProjects,overview:Overview,reports:Reports, activity:Activity, baselines:Baselines, settings:Settings};
 const demo=__DEMO__;
 
 function Login({onSuccess}) {
@@ -33,14 +35,6 @@ function Login({onSuccess}) {
     </form>
   </main>;
 }
-function ProjectMark({project}) {
-  return <span className={'project-mark art-'+project?.prefix}><svg viewBox="0 0 32 32" aria-hidden="true">
-    <circle cx="22.5" cy="9" r="3.5" fill="#ffe4b8"/>
-    <path d="M0 24L12 9l7 9 5-5 8 9v10H0Z" fill="#fff" opacity=".96"/>
-    <path d="M0 28L8 19l4 2 5-5 7 8 8-5v13H0Z" fill="#7881e4"/>
-    <path d="M0 29L12 24l4 2 6-5 10 7v4H0Z" fill="#393e9f"/>
-  </svg></span>;
-}
 function ProfileMenu({onLogout}) {
   const {user,users,switchUser}=useApp();
   return <Popover align="left" above label="Account menu" className="profile" width={212} trigger={<>
@@ -58,13 +52,14 @@ function Sidebar({onLogout}) {
   return <aside className="sidebar">
     <div className="logo-line"><Brand/></div>
     <nav aria-label="Workspace">
+      {project&&row(['all','Network','All projects'])}
       <Popover align="left" label="Switch project" className="project-pick" width={205}
         trigger={<><ProjectMark project={project}/><span className="ell">{project?.name||'Projects'}</span><I name="ChevronsUpDown" size={15}/></>}>
         <div className="eyebrow">Projects</div>
         {state.projects.map(p=><Link data-close key={p.id} className="option" to={{page:'requirements',project:p.id}}><ProjectMark project={p}/><span className="ell">{p.name}</span>{project?.id===p.id&&<I name="Check"/>}</Link>)}
         {canEdit&&<><hr/><button className="option" data-close onClick={()=>edit({kind:'project'})}><I name="Plus"/>New project</button></>}
       </Popover>
-      {project&&<><div className="eyebrow">Workspace</div>{sections.map(row)}
+      {project&&<><div className="eyebrow">Project</div>{sections.map(row)}
         <div className="eyebrow">Quick views</div>{views.map(row)}</>}
     </nav>
     <div className="nav-bottom">{row(['settings','Settings','Settings'])}<ProfileMenu onLogout={onLogout}/></div>
@@ -77,7 +72,7 @@ function Search({close}) {
   function result(item){
     if(item.runIds)return {project:item.projectId,report:item.id};
     const target={item:item.id,tab:item.matchedRun?'runs':'details'};
-    return item.projectId===project?.id?target:{...target,project:item.projectId,page:item.steps?'tests':'requirements'};
+    return page==='all'||inProject(item,project?.id)?target:{...target,project:item.projectId,page:item.steps?'tests':'requirements'};
   }
   return <Modal title="Search all projects" onClose={close}>
     <label className="search-field"><I name="Search"/><input type="search" aria-label="Search all projects" placeholder="Search by ID, wording, attribute or evidence…" value={q} onKeyDown={e=>{if(e.key==='Enter'&&matches.length)go(result(matches[0]));}} onChange={e=>setQ(e.target.value)}/></label>
@@ -116,6 +111,7 @@ function Guide({close,reset,demoMode}) {
         <p>For a clean presentation, reset all projects and accounts to the sample data.</p>
         <button className="btn danger" onClick={()=>{if(!confirm)return setConfirm(true);reset();}}><I name="RotateCcw"/>{confirm?'Confirm reset and discard demo changes':'Reset demo'}</button>
       </>:<>
+        <p>In <Link className="link" to={{page:'all'}}>All projects</Link>, choose Reuse to share one requirement or adapt its wording as an independent draft. A system test can link requirements from several projects.</p>
         <p>Use the project picker to switch products. Each project has its own prefix for permanent requirement and test IDs.</p>
         <p><strong>Requirements</strong> can be Level 1 parents or Level 2 children. Each child has one parent in this project. Changing the parent preserves the ID and creates a revision. Every member can comment.</p>
         <p>Choose <strong>Requirements → Attributes</strong> to define project fields. Fill them in on a requirement or use <strong>Set values</strong> to update several together. In either view, choose <strong>Columns</strong> to display them.</p>
@@ -133,7 +129,7 @@ function TopBar({toggle,popup,refresh}) {
   const {project,page}=useApp();
   return <header className="topbar">
     <button className="icon-btn" title="Toggle navigation" aria-label="Toggle navigation" onClick={toggle}><I name="PanelLeft" size={18}/></button>
-    <div className="crumbs">{project&&page!=='settings'&&<><Link className="ell" to={{page:'overview'}}>{project.name}</Link><I name="ChevronRight" size={14}/></>}<strong>{labels[page]}</strong></div>
+    <div className="crumbs">{project&&page!=='settings'&&page!=='all'&&<><Link className="ell" to={{page:'overview'}}>{project.name}</Link><I name="ChevronRight" size={14}/></>}<strong>{labels[page]}</strong></div>
     <div className="top-right">
       <button className="quick-search" title="Search all projects" aria-label="Search all projects" onClick={()=>popup('search')}><I name="Search" size={16}/><span>Search…</span><kbd>{/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
       {demo?<button className="demo-key" onClick={()=>popup('demo')}><I name="Laptop" size={15}/>Offline demo</button>:
@@ -152,7 +148,7 @@ export function Root({initialSession=null}={}) {
   const canLeave=useRef(null);
   const [narrow,collapse]=useState(false), [mobile,setMobile]=useState(false);
   const [busy,lock]=useState(false),[notice,notify]=useState(''), timer=useRef();
-  const pageKey=[route.project,page,section,report,revision,startRun].join('/');
+  const pageKey=page==='all'?'all':[route.project,page,section,report,revision,startRun].join('/');
   function toast(msg){clearTimeout(timer.current);notify(msg);timer.current=setTimeout(()=>notify(''),3700);}
   async function reload(options){const fresh=await workspace(options);setSession(fresh);error('');return fresh;}
   function start(){reload().catch(e=>error(e.message));}
@@ -224,6 +220,7 @@ export function Root({initialSession=null}={}) {
     if(kind==='project')go({page:'requirements',project:item.id});
     else if(kind==='baseline')go({page:'baselines'});
     else if(kind==='run')go({item:item.testId,tab:'runs'});
+    else if(editor.source)go({page:'requirements',project:item.projectId,item:item.id});
     else go({item:item.id});
     toast(kind==='run'?'Test result recorded':kind==='baseline'?'Baseline captured':kind==='project'?'Project created':item.id+' saved · Revision '+item.revision);
   }
@@ -252,7 +249,7 @@ export function Root({initialSession=null}={}) {
       </main>
     </div>
     {item&&<Details key={item} id={item} tab={tab} close={closePanel}/>}
-    {editor&&<Editors editor={editor} onClose={()=>edit(null)} onSaved={saved}/>}
+    {editor?.kind==='share'?<ShareDialog item={editor.item} close={()=>edit(null)}/>:editor&&<Editors editor={editor} onClose={()=>edit(null)} onSaved={saved}/>}
     {modal==='search'&&<Search close={close}/>}
     {modal==='export'&&<Export close={close}/>}
     {(modal==='guide'||modal==='demo')&&<Guide close={close} reset={reset} demoMode={modal==='demo'}/>}

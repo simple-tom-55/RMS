@@ -1,3 +1,4 @@
+import {inProject, overlap} from './projects.mjs';
 // A report selects immutable executions. Never substitute today's procedure or
 // wording for the version verified by a selected execution.
 export const REPORT_BYTES = 4 * 1024 * 1024;
@@ -118,8 +119,7 @@ function entriesFor(state, projectId, runIds, names) {
   function resolve(id, revision) {
     const entry = revisions.get(id + ':' + revision);
     const item = entry?.snapshot;
-    check(item && item.id === id && Number.isSafeInteger(revision) && item.revision === revision &&
-      item.projectId === projectId, 'A tested revision is unavailable in this project.');
+    check(item && item.id === id && Number.isSafeInteger(revision) && item.revision === revision, 'A tested revision is unavailable in this project.');
     return entry;
   }
   return runIds.map(id => {
@@ -127,12 +127,13 @@ function entriesFor(state, projectId, runIds, names) {
     check(run, 'Choose an existing test result.');
     const revision = resolve(run.testId, run.testRevision);
     const test = revision.snapshot;
+    check(inProject(test, projectId), 'This test revision was not used in this project.');
     const links = run.requirementRevisions;
     check(Array.isArray(test.requirementIds) && links && typeof links === 'object' && !Array.isArray(links) &&
       Object.keys(links).length === test.requirementIds.length, 'The test result has incomplete requirement references.');
     const requirements = test.requirementIds.map(reqId => {
       const item = resolve(reqId, links[reqId]).snapshot;
-      check(typeof item.statement === 'string', 'Missing tested requirement wording.');
+      check(overlap(test,item) && typeof item.statement === 'string', 'Missing tested requirement wording.');
       return item;
     });
     return {run, test, requirements, authorName:names.get(run.authorId) || run.authorId,
