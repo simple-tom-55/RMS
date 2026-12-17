@@ -2,11 +2,20 @@
 
 RMS (Requirement Management System) is a self-hosted tool for managing requirements and tests across product lines. A requirement has a stable ID, an owner, revision history and a discussion. Test results identify the exact revisions they verified.
 
-**[Open demo.html](./demo.html)** · **[Local demo website](http://127.0.0.1:4312/)** · **[Self-hosted sign-in](http://127.0.0.1:4310/)**
+**[Launch live demo][demo]** · **[Download offline demo (ZIP)][offline]** · **[Self-host RMS](#run-the-authenticated-app)**
 
-Open **demo.html** in a browser straight from the repository. The file contains the entire demo, including Atlas, its custom attributes, traceability, test cases and a sample report. It works offline without installing packages or creating an account. To go straight to the field definitions, choose **Requirements → Attributes**. You can also use the [Attributes](./demo.html#attributes), [Traceability](./demo.html#trace), [Test results](./demo.html#results) and [Test reports](./demo.html#reports) shortcuts into the same file.
+Try the fictional Atlas project in your browser. No installation or sign-in is required. Jump straight to [custom attributes][attributes], [traceability][trace], [test results][results] or the [sample test report][reports].
 
-If GitLab displays HTML source, download the file first. The local website links work while their processes are running. Use `npm run demo` for the demo or follow the authenticated server instructions below.
+**Use sample data only.** The demo keeps edits in your browser when storage is available. It has no connection to a shared RMS workspace.
+
+To try the demo offline, extract the ZIP and open `demo.html` in a browser. If you already cloned the repository, open `demo.html` from the project folder.
+
+[demo]: https://simple-tom-55.github.io/RMS/
+[offline]: https://simple-tom-55.github.io/RMS/RMS-demo.zip
+[attributes]: https://simple-tom-55.github.io/RMS/#attributes
+[trace]: https://simple-tom-55.github.io/RMS/#trace
+[results]: https://simple-tom-55.github.io/RMS/#results
+[reports]: https://simple-tom-55.github.io/RMS/#reports
 
 **Pilot status.** Start with fictional data. All signed-in accounts can see and export every project. The app uses one database and one workspace-wide revision counter. Review the [deployment boundaries](docs/operations.md#account-boundaries) before choosing an audience or entering company data.
 
@@ -18,7 +27,7 @@ If GitLab displays HTML source, download the file first. The local website links
 4. **Compare linked requirements.** In **Traceability**, search for **ATL-001**. Compare the Level 1 statement with its four Level 2 children. Search for **ATL-004** to isolate temperature accuracy alongside its parent and test ATL-T004. Clear the search and choose **Add child** to draft another Level 2 requirement under that parent.
 5. **Preserve and share.** Compare the project with **Baselines → Field trial 1.0**, or capture a new baseline. Print the frozen specification from its comparison dialog. From **Requirements → Export**, download an Excel workbook or a complete workspace JSON file.
 
-The demo saves changes in this browser when storage is available. All shortcuts use the same data. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements. Moving the file, switching browsers or using private browsing can change access to that storage. Use **Export → Workspace JSON** to keep a copy of demo edits. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. For shared data, run the authenticated server.
+The live demo shortcuts share the same browser storage. Downloaded copies and local previews have separate storage. Moving the file, switching browsers or using private browsing can change access to saved edits. Use **Export → Workspace JSON** to keep a copy. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements.
 
 ## Write and review two levels
 
@@ -54,7 +63,7 @@ A project supports up to 64 active attributes per record type. Text and link val
 
 ## Test cases and result evidence
 
-Open [ATL-T003 and its results](./demo.html#results) in a fresh Atlas demo. Choose **Test cases → Attributes** to customize two independent groups of fields. Each supports the same five types as requirements.
+Open [ATL-T003 and its results][results] in a fresh Atlas demo. Choose **Test cases → Attributes** to customize two independent groups of fields. Each supports the same five types as requirements.
 
 | Group | Included fields | When to use them |
 | --- | --- | --- |
@@ -67,7 +76,7 @@ Open HTTP or HTTPS links in a new tab. Copy an `s3://bucket/path/` location into
 
 ## Write a test report
 
-[Open the Atlas report](./demo.html#reports) in the same offline file. **ATL-R001** covers a 321-hour battery test against a 336-hour minimum. It includes a comparison plot and an original lab PDF. Existing edited demos retain their work and may have no sample report.
+[Open the Atlas report][reports] in the live demo. **ATL-R001** covers a 321-hour battery test against a 336-hour minimum. It includes a comparison plot and an original lab PDF. Existing edited demos retain their work and may have no sample report.
 
 1. Select **Test reports → New report** or **Test cases → Results → Create report** on a specific execution. Select the runs to include. For a review of a retry, select both the failed and passing attempts. **Add latest per test** adds each matching test's latest result only.
 2. RMS fills in the requirement IDs, statements, test procedures, notes and result fields from the revisions that were tested. Use **Insert reference** to cite these in the summary, environment or conclusion. Check warnings about IDs that do not match the selected runs. The warning is advisory and covers IDs that use the current project's prefix.
@@ -81,6 +90,10 @@ Open HTTP or HTTPS links in a new tab. Copy an `s3://bucket/path/` location into
 | Evidence ZIP | The Word report plus the original images and PDFs. Extract the whole ZIP before following relative file links. External evidence URLs stay links. |
 
 RMS lists supporting PDFs in the report and keeps their original files separate. The pilot allows 12 attachments and 4 MiB combined per revision, with up to 32 MiB of stored files across the workspace including history. Offline browser storage can fill sooner. Use evidence links for larger files. Reports and files are visible to every workspace member and included in workspace JSON and SQLite backups. Only full users and administrators can create and revise reports.
+
+## Run the demo locally
+
+To serve the standalone file over HTTP, run `npm run demo` from the repository root with Node.js installed. Once the terminal shows “Demo ready”, open [the local demo](http://127.0.0.1:4312/). Stop it with Ctrl+C. This preview uses the same fictional data as the live demo and requires no database.
 
 ## Run the authenticated app
 
@@ -164,6 +177,8 @@ sh deploy/test.sh
 ```
 
 Edit the JSX, CSS and modules. Run the build and commit the regenerated `client/app.js`, `client/app.css` and `demo.html` with your changes. GitLab verifies that all three files match a fresh build. The build uses pinned React and esbuild dependencies. For an isolated network, mirror the npm packages and base images in approved internal registries. See [third-party notices](THIRD-PARTY.md).
+
+The [GitHub Pages workflow](.github/workflows/demo.yml) publishes the committed `demo.html` as the live preview, with third-party notices and an offline ZIP. It runs when those inputs or the workflow change on the public `main` branch. Self-hosting, Docker, GitLab CI/CD and the offline file work independently of Pages.
 
 | Directory | Responsibility |
 | --- | --- |
