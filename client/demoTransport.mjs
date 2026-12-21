@@ -1,8 +1,9 @@
 // Only included in the offline build. Profiles are examples, not credentials.
 import { demoUsers, seedState } from '../shared/seed.mjs';
 import { applyAction } from '../shared/domain.mjs';
+import { previewPrefix } from './demoStorage.mjs';
 
-const key = 'rms-demo-v1';
+const key = previewPrefix() + 'rms-demo-v1';
 let inMemory, volatile = false;
 export async function api() { throw Error('This action requires the self-hosted server.'); }
 

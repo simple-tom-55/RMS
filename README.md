@@ -2,9 +2,9 @@
 
 RMS (Requirement Management System) is a self-hosted tool for managing requirements and tests across product lines. A requirement has a stable ID, an owner, revision history and a discussion. Test results identify the exact revisions they verified.
 
-**Preview the module workspace** · [Run locally](#run-the-demo-locally) · [Self-host RMS](#run-the-authenticated-app)
+**[Preview the module workspace](https://simple-tom-55.github.io/RMS/doors-ish-test/)** · [Original demo](https://simple-tom-55.github.io/RMS/) · [Run locally](#run-the-demo-locally) · [Self-host RMS](#run-the-authenticated-app)
 
-This branch, `doors-ish-test`, opens directly in a numbered requirements sheet. To try it offline, download this branch with **Code → Download ZIP**, extract it and open `demo.html`. If you already have this branch checked out, open the file from the repository root. GitHub Pages continues to serve `main`.
+This branch, `doors-ish-test`, opens directly in a numbered requirements sheet. To try it offline, download this branch with **Code → Download ZIP**, extract it and open `demo.html`. If you already have this branch checked out, open the file from the repository root. The two online demos keep separate sample edits, profiles and view preferences.
 
 **Use sample data only.** The offline demo includes three fictional products. It keeps edits in this browser when storage is available and has no connection to a shared RMS workspace.
 
@@ -195,7 +195,7 @@ sh deploy/test.sh
 
 Edit the JSX, CSS and modules. Run the build and commit the regenerated `client/app.js`, `client/app.css` and `demo.html` with your changes. GitLab verifies that all three files match a fresh build. The build uses pinned React and esbuild dependencies. For an isolated network, mirror the npm packages and base images in approved internal registries. See [third-party notices](THIRD-PARTY.md).
 
-The [GitHub Pages workflow](.github/workflows/demo.yml) publishes the committed `demo.html` as the live preview, with third-party notices and an offline ZIP. It runs when those inputs or the workflow change on the public `main` branch. Self-hosting, Docker, GitLab CI/CD and the offline file work independently of Pages.
+The [GitHub Pages workflow](.github/workflows/demo.yml) publishes the original demo at the site root and the module demo under `doors-ish-test/`. Each directory includes its own notices and offline ZIP. The public `main` branch builds the combined site after changes to the original demo or a successful [preview check](.github/workflows/preview.yml) on `doors-ish-test`. Self-hosting, Docker, GitLab CI/CD and the offline file work independently of Pages.
 
 | Directory | Responsibility |
 | --- | --- |

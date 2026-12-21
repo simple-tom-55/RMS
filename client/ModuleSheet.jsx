@@ -5,6 +5,7 @@ import {SharingLabel} from './Projects.jsx';
 import {AttributeValue} from './AttributeValues.jsx';
 import {displayField, isAttributeId, valueFor} from './attributeView.mjs';
 import {CellEditor} from './CellEditor.jsx';
+import {previewPrefix} from './demoStorage.mjs';
 import {clampWidth, editableField, readWidths, remember} from './moduleView.mjs';
 
 function storedViews(key) {
@@ -17,7 +18,7 @@ function storedViews(key) {
 
 export function ViewMenu({mode,fields,columns,filters,ordering,apply,standard}) {
   const {project,user,toast}=useApp();
-  const key=['rms-views',user.id,project.id,mode].join('-');
+  const key=(__DEMO__?previewPrefix():'')+['rms-views',user.id,project.id,mode].join('-');
   const [views,setViews]=useState(()=>storedViews(key));
   const [dialog,open]=useState(false),[name,setName]=useState('');
   const tests=mode==='tests';
@@ -132,7 +133,7 @@ export function ModuleSheet({groups,mode,visible,fields,byId,folded,toggle,order
   const full=visible.includes('statement');
   const [selected,select]=useState(null),[editing,change]=useState(null);
   const scroll=useRef(null),previousColumns=useRef(visible);
-  const widthKey='rms-widths-'+project.id+'-'+mode;
+  const widthKey=(__DEMO__?previewPrefix():'')+'rms-widths-'+project.id+'-'+mode;
   const [widths,setWidths]=useState(()=>readWidths(widthKey));
   const rows=groups.flatMap(row=>folded.has(row.item.id)?[row]:[row,...row.children]);
   const keys=useMemo(()=>['number','id','title','trace',...visible.filter(f=>f!=='statement'),...(tests&&canEdit?['run']:[])],[visible,tests,canEdit]);

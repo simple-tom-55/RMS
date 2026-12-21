@@ -3,6 +3,7 @@ import {ExportButton, Heading, I, NewButton, Owner, Avatar, Link, useApp, Empty,
 import {requirementStatus, testStatus} from '../shared/domain.mjs';
 import {ModuleSheet, ViewMenu} from './ModuleSheet.jsx';
 import {moduleRows} from './moduleView.mjs';
+import {previewPrefix} from './demoStorage.mjs';
 import {inProject as belongsTo, localHierarchy, projectFieldsFor} from '../shared/projects.mjs';
 import {TraceMatrix, TraceSummary} from './TraceMatrix.jsx';
 import {traceRows} from './traceView.mjs';
@@ -69,7 +70,7 @@ function initialColumns(mode,fields,projectId) {
 
 // Column choices are local to the view and product. Do not store field names or values.
 function useColumns(mode,fields,projectId) {
-  const previousKey='rms-columns-v1-'+mode;
+  const previousKey=(__DEMO__?previewPrefix():'')+'rms-columns-v1-'+mode;
   const storageKey=previousKey+'-'+projectId;
   const [columns,setColumns]=useState(()=>{
     try {

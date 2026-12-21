@@ -207,7 +207,7 @@ export function Root({initialSession=null}={}) {
     window.addEventListener('keydown',shortcut);
     return ()=>{window.removeEventListener('session-expired',signOut);window.removeEventListener('keydown',shortcut);};
   },[]);
-  useEffect(()=>{document.title=(labels[page]||'Workspace')+' · RMS';},[page]);
+  useEffect(()=>{document.title=(labels[page]||'Workspace')+(demo?' · RMS Modules':' · RMS');},[page]);
   useEffect(()=>{document.querySelector('.main')?.scrollTo(0,0);},[pageKey]);
   useEffect(()=>{if(route.error)toast(route.error);},[hash,route.error]);
   useEffect(()=>{

@@ -154,3 +154,25 @@ test('only an untouched report demo gets the connected project examples',async t
   localStorage.setItem(key,JSON.stringify({state:original,userId:'u2'}));
   assert.deepEqual((await workspace()).state,original);
 });
+
+test('the Pages module preview can edit and reset without changing the original demo',async t=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'location');
+  const base='https://example.org/RMS/';
+  Object.defineProperty(globalThis,'location',{configurable:true,value:new URL(base+'doors-ish-test/#trace')});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'location',old);else delete globalThis.location;});
+  const {previewPrefix}=await import('../client/demoStorage.mjs');
+  for(const path of [base,base+'index.html','file:///doors-ish-test/index.html','http://localhost:4312/demo.html'])
+    assert.equal(previewPrefix(new URL(path)),'');
+  assert.ok(previewPrefix());
+  assert.equal(previewPrefix(new URL(base+'doors-ish-test/index.html')),previewPrefix());
+  const saved=cache(t,seedState(opened));
+  const original=saved();
+  const preview=await import('../client/demoTransport.mjs?pages');
+  const session=await preview.workspace();
+  assert.equal(session.user.id,demoUsers[0].id);
+  await preview.writeAction({type:'comment',itemId:'ATL-001',text:'Preview only'},session);
+  assert.equal((await preview.workspace()).state.comments.at(-1).text,'Preview only');
+  await preview.workspace({reset:true});
+  assert.deepEqual(saved(),original);
+  assert.notEqual((await preview.workspace()).state.comments.at(-1).text,'Preview only');
+});
