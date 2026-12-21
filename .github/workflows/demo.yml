@@ -7,6 +7,11 @@ on:
       - demo.html
       - THIRD-PARTY.md
       - .github/workflows/demo.yml
+  # Keep the Pages deployment on main, including after a preview update.
+  workflow_run:
+    workflows: [Check RMS module preview]
+    branches: [doors-ish-test]
+    types: [completed]
   workflow_dispatch:
 
 permissions: {}
@@ -17,20 +22,40 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    if: >-
+      github.ref == 'refs/heads/main' && !github.event.repository.private &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
-      - name: Package the standalone demo and offline download
+      - name: Package the original demo and offline download
         run: |
           mkdir _site
           cp demo.html _site/index.html
           cp THIRD-PARTY.md _site/THIRD-PARTY.txt
           zip -q -X _site/RMS-demo.zip demo.html THIRD-PARTY.md
+      - name: Add the module preview without running code from the branch
+        run: |
+          # A retired preview branch should not prevent publishing main.
+          ref=refs/heads/doors-ish-test
+          preview=$(git ls-remote --heads origin "$ref")
+          if [ -n "$preview" ]; then
+            git fetch --no-tags --depth=1 origin "$ref"
+            mkdir _site/doors-ish-test
+            git show FETCH_HEAD:demo.html > _site/doors-ish-test/index.html
+            git show FETCH_HEAD:THIRD-PARTY.md > _site/doors-ish-test/THIRD-PARTY.txt
+            grep -Fq "connect-src 'none'" _site/doors-ish-test/index.html
+            grep -Fq 'doors-ish-test:' _site/doors-ish-test/index.html
+            git archive --format=zip -o _site/doors-ish-test/RMS-demo.zip FETCH_HEAD demo.html THIRD-PARTY.md
+          fi
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site

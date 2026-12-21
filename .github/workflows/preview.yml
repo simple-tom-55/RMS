@@ -1,0 +1,26 @@
+name: Check RMS module preview
+
+on:
+  push:
+    branches: [doors-ish-test]
+    paths:
+      - demo.html
+      - THIRD-PARTY.md
+      - .github/workflows/preview.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: "!github.event.repository.private"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the standalone preview and notices
+        run: |
+          test -s THIRD-PARTY.md
+          grep -Fq "connect-src 'none'" demo.html
+          grep -Fq 'doors-ish-test:' demo.html
