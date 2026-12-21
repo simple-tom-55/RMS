@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import {LinkPicker} from './LinkPicker.jsx';
 import {SharingLabel} from './Projects.jsx';
 import {AttributeValue} from './AttributeValues.jsx';
 import {activeAttributes} from './attributeView.mjs';
@@ -17,17 +19,15 @@ export function TraceSummary({legacy,items,filters,change}) {
   ];
   return <>
   {legacy&&<p className="hierarchy-note">Some requirements have more than two levels. Deeper links show their original parent ID and count toward descendant totals. Find them in Requirements under Filter → Level → Review hierarchy.</p>}
-  <section className="summary panel trace-totals" aria-label="Product hierarchy">
+  <section className="trace-totals" aria-label="Product hierarchy">
     {cards.map(([label,value,icon,tone,filter,selected])=>
-      <button key={label} className={'metric'+(selected?' selected':'')} aria-pressed={selected}
+      <button key={label} className={tone} aria-pressed={selected}
         title={!Object.keys(filter).length?'Show all parent groups':filter.structure==='populated'?'Show parents with children':'Filter by '+label.toLowerCase()}
         onClick={()=>change(selected?{}:filter)}>
-        <span className={'summary-glyph '+tone}><I name={icon} size={19}/></span>
-        <span><small>{label}</small><b>{value}</b></span>
+        <I name={icon} size={14}/>{label}<b>{value}</b>
       </button>)}
     <div className="coverage" title={(legacy?'Descendants':'Level 2 requirements')+' linked to at least one test'}>
-      <span className="ring" style={{'--amount':coverage+'%'}}/>
-      <span><small>{legacy?'Test coverage':'L2 test coverage'}</small><b>{children.length?coverage+'%':'—'}</b></span>
+      {legacy?'Test coverage':'L2 test coverage'}<b>{children.length?coverage+'%':'—'}</b>
     </div>
   </section></>;
 }
@@ -58,12 +58,15 @@ function Record({item,columns}) {
 
 function Tests({record}) {
   const {canEdit,edit}=useApp();
-  if(!record.linked.length) return canEdit?
-    <button className="link matrix-new" title={'Create a test for '+record.id}
-      onClick={()=>edit({kind:'test',requirementId:record.id})}><I name="Plus" size={13}/>New test</button>:
-    <span className="muted">—</span>;
+  const [picker,open]=useState(false);
+  const linked=record.linked.length>0;
   return <div className="inline-ids">
     {record.linked.map(id=><Link className="mono" key={id} to={{item:id}}>{id}</Link>)}
+    {canEdit&&<button className="link matrix-new" title={'Manage links for '+record.id} aria-label={'Manage links for '+record.id}
+      onClick={()=>open(true)}><I name="Link2" size={14}/>{!linked&&'Link test'}</button>}
+    {!linked&&(canEdit?<button className="link matrix-new" title={'Create a test for '+record.id}
+      onClick={()=>edit({kind:'test',requirementId:record.id})}><I name="Plus" size={13}/>New test</button>:<span className="muted">—</span>)}
+    {picker&&<LinkPicker item={record} close={()=>open(false)}/>}
   </div>;
 }
 

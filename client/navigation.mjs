@@ -1,6 +1,6 @@
 export const sections = [
   ['overview','LayoutDashboard','Overview'],['requirements','NotebookText','Requirements'],
-  ['trace','Workflow','Traceability'],['tests','FlaskConical','Test cases'],
+  ['tests','FlaskConical','Test cases'],['trace','Workflow','Traceability'],
   ['reports','FileCheck2','Test reports'],['baselines','Layers','Baselines'],['activity','History','Activity'],
 ];
 export const views=[['mine','UserRound','Assigned to me'],['review','Clock3','In review'],['gap','Link2Off','Missing tests']];
@@ -29,8 +29,7 @@ export function readRoute(hash,state,demo) {
   const page=params.get('page');
   // A drawer can show a record from another project without losing the view underneath.
   const project=report?.projectId||(Object.hasOwn(labels,page)&&requested?.id)||item?.projectId||requested?.id||state.projects[0]?.id;
-  const landing=state.projects.length>1?'all':'requirements';
-  const route={project,page:Object.hasOwn(labels,page)?page:item?(item.steps?'tests':'requirements'):landing};
+  const route={project,page:Object.hasOwn(labels,page)?page:item?.steps?'tests':'requirements'};
   if(route.page==='all'&&requested&&params.get('scope')==='project')route.scope='project';
   if(report&&report.projectId===project){
     route.page='reports';
@@ -49,7 +48,7 @@ export function readRoute(hash,state,demo) {
   else if(route.page==='baselines'&&params.has('baseline')){
     route.baseline=params.get('baseline');
     route.compare=params.get('compare');
-  } else if(['requirements','tests','mine','review','gap'].includes(route.page)&&params.get('attributes')==='1'){
+  } else if(['requirements','tests','trace','mine','review','gap'].includes(route.page)&&params.get('attributes')==='1'){
     route.attributes=true;
   }
   return route;

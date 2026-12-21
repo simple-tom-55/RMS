@@ -1,5 +1,3 @@
-.sidebar nav>.nav-item:first-child{margin-top:6px}
-.sidebar nav>.eyebrow{padding-top:18px}
 .portfolio{max-width:1450px;margin:0 auto}
 .project-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:14px;margin:20px 0 26px}
 .project-card{display:flex;gap:12px;align-items:center;text-align:left;padding:17px 16px}

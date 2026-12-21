@@ -128,7 +128,8 @@ test('shared children retain their home hierarchy and attributes in the receivin
 
 test('a shared record keeps the selected project or report underneath the drawer',()=>{
   const s=seedState();
-  assert.equal(readRoute('',s,true).page,'all');
+  assert.equal(readRoute('',s,true).page,'requirements');
+  assert.equal(readRoute('#page=all',s,true).page,'all');
   assert.equal(readRoute('',{...s,projects:[s.projects[0]]},false).page,'requirements');
   assert.equal(readRoute('#item=BLM-T003',s,true).project,'BLM');
   assert.equal(readRoute('#page=tests&project=HBR&item=BLM-T003',s,true).project,'HBR');

@@ -1,10 +1,11 @@
 import {inProject,projectRuns} from '../shared/projects.mjs';
 import {ProjectLinks} from './Projects.jsx';
-import { useState } from 'react';
+import { useEffect,useState } from 'react';
 import { requirementStatus, testStatus } from '../shared/domain.mjs';
 import { definitionsFor } from '../shared/attributes.mjs';
 import { Link, useApp, I, Avatar, Owner, Badge, Priority, Modal, Empty, dateTime } from './ui.jsx';
 import { AttributeChanges, AttributeDetails } from './AttributeValues.jsx';
+import {LinkPicker} from './LinkPicker.jsx';
 
 function Steps({steps}){
   return <ol className="steps">{steps.map((s,i)=><li key={i}>
@@ -111,12 +112,24 @@ function RecordRow({item,showStatement}) {
 }
 function Related({item,linked,full,parent}) {
   const {canEdit,edit,state,project}=useApp();
+  const [picker,open]=useState(false);
   const test=!!item.steps;
   const home=state.projects.find(p=>p.id===item.projectId)||project;
   const relevantRuns=full?new Set(state.runs.filter(r=>test?r.testId===item.id:Object.hasOwn(r.requirementRevisions,item.id)).map(r=>r.id)):null;
   const reports=full&&state.reports?.filter(report=>report.runIds.some(id=>relevantRuns.has(id)));
   const children=!test&&full ? state.requirements.filter(r=>r.parentId===item.id) : [];
   return <>
+    {picker&&<LinkPicker item={item} close={()=>open(false)}/>}
+    {full&&canEdit&&<button className="btn manage-links" onClick={()=>open(true)}><I name="Link2"/>Manage links</button>}
+    <section className="related">
+      <div className="split"><h3>Linked {test?'requirements':'test cases'} · {linked.length}</h3>
+        {canEdit&&<button className="link" onClick={()=>edit(test?{kind:'test',item}:{kind:'test',requirementId:item.id,projectId:inProject(item,project.id)?project.id:item.projectId})}>
+          <I name={test?'Pencil':'Plus'} size={14}/>{test?'Edit links':'New test'}</button>}
+      </div>
+      {linked.map(x=><RecordRow key={x.id} item={x} showStatement={test&&full}/>)}
+      {canEdit&&!full&&<button className="link" onClick={()=>open(true)}><I name="Link2" size={14}/>Manage links</button>}
+      {!linked.length&&<p className="muted small">No {test?'requirements':'tests'} linked yet.</p>}
+    </section>
     {full&&<AttributeDetails item={item} definitions={definitionsFor(home,test?'test':'requirement')} linksOnly/>}
     {!test&&full&&item.parentId&&<section className="related">
       <h3>{parent&&!parent.parentId?'Level 1 parent':'Previous parent link'}</h3>
@@ -129,21 +142,38 @@ function Related({item,linked,full,parent}) {
       {children.map(r=><RecordRow item={r} key={r.id} showStatement/>)}
       {!children.length&&<small>No child requirements</small>}
     </section>}
-    <section className="related">
-      <div className="split"><h3>Linked {test?'requirements':'test cases'} · {linked.length}</h3>
-        {canEdit&&<button className="link" onClick={()=>edit(test?{kind:'test',item}:{kind:'test',requirementId:item.id,projectId:inProject(item,project.id)?project.id:item.projectId})}>
-          <I name={test?'Pencil':'Plus'} size={14}/>{test?'Edit links':'New test'}</button>}
-      </div>
-      {linked.map(x=><RecordRow key={x.id} item={x} showStatement={test&&full}/>)}
-      {!linked.length&&<p className="muted small">{test?'Select requirements by editing this test.':'Create a test or link this requirement from an existing test case.'}</p>}
-    </section>
     {!!reports?.length&&<section className="related"><h3>Test reports · {reports.length}</h3>
       {reports.map(r=><Link key={r.id} className="record-row" to={{report:r.id}}>
         <span className="mono">{r.id}</span><span>{r.title}</span><small>v{r.revision}</small><I name="ChevronRight" size={15}/></Link>)}
     </section>}
   </>;
 }
-export function Details({id,tab,close}) {
+function RecordPanel({dock,title,onClose,children}) {
+  const [wide,setWide]=useState(()=>globalThis.window?.matchMedia?.('(min-width: 1080px)').matches);
+  useEffect(()=>{
+    if(!dock)return;
+    const screen=window.matchMedia('(min-width: 1080px)');
+    const resize=()=>setWide(screen.matches);
+    screen.addEventListener('change',resize);
+    return ()=>screen.removeEventListener('change',resize);
+  },[dock]);
+  useEffect(()=>{
+    if(!dock||!wide)return;
+    const escape=e=>{
+      if(e.key==='Escape'&&!document.querySelector('dialog[open],.popup')&&!e.target.closest('textarea,input,select'))onClose();
+    };
+    window.addEventListener('keydown',escape,true);
+    return ()=>window.removeEventListener('keydown',escape,true);
+  },[dock,wide,onClose]);
+  if(!dock||!wide)return <Modal drawer width={600} title={title} onClose={onClose}>{children}</Modal>;
+  return <aside className="drawer inspector" aria-label="Object inspector">
+    <div className="modal-head"><h2>{title}</h2>
+      <button className="icon-btn" title="Close (Esc)" aria-label="Close" onClick={onClose}><I name="X" size={18}/></button>
+    </div>
+    <div className="modal-body">{children}</div>
+  </aside>;
+}
+export function Details({id,tab,close,dock=false}) {
   const {state,canEdit,edit,isDemo,project}=useApp();
   const [copyState,copied]=useState('');
   async function copyReference(){
@@ -165,7 +195,7 @@ export function Details({id,tab,close}) {
   const tabs=[['details',test?'Procedure':'Details'],['links','Links'],...(test?[['runs','Results']]:[]),['comments','Comments'],['history','History']];
   const home=state.projects.find(p=>p.id===item.projectId)||project;
   const status=test?testStatus(state,item):requirementStatus(state,item,inProject(item,project.id)?project.id:item.projectId);
-  return <Modal drawer width={600} title={<span className="row"><I name={test?'FlaskConical':'NotebookText'} size={18}/><span className="mono">{id}</span><span className="rev-tag">v{item.revision}</span>
+  return <RecordPanel dock={dock} title={<span className="row"><I name={test?'FlaskConical':'NotebookText'} size={18}/><span className="mono">{id}</span><span className="rev-tag">v{item.revision}</span>
     <button className="btn ghost sm" onClick={copyReference}>
       <I name={copyState==='Copied'?'Check':isDemo?'Copy':'Link2'} size={14}/>
       {copyState==='Copied'?'Copied':isDemo?'Copy ID':'Copy link'}</button></span>} onClose={close}>
@@ -202,5 +232,5 @@ export function Details({id,tab,close}) {
       {selected==='runs'&&<Runs item={item}/>}
       {selected==='links'&&<div className="stack"><Related item={item} linked={linked} parent={parent} full/></div>}
     </div>
-  </Modal>;
+  </RecordPanel>;
 }

@@ -7,18 +7,10 @@
 .attr-column,.attr-config { overflow-wrap:anywhere }
 .attr-config { font-weight:550; color:var(--accent) }
 .chips .btn { max-width:100%; height:auto; min-height:30px; padding-block:4px; white-space:normal; overflow-wrap:anywhere; text-align:left }
-.register .col-attribute { width:185px; min-width:160px; white-space:normal; overflow-wrap:anywhere }
-.register .col-attribute button { text-align:left; height:auto; min-height:40px; padding-block:6px }
-.attr-cell { min-width:125px; max-width:265px; padding-block:6px; font-size:13px; cursor:text }
-.register.full-text .attr-cell { padding-block:0 }
 .matrix-attributes { margin:9px 0 0; display:grid; gap:6px; font-size:12.5px }
 .matrix-attributes div { min-width:0 }
 .matrix-attributes dt { font-weight:550; color:#66718b; margin-bottom:2px; font-size:12px }
 .matrix-attributes dd { margin:0 }
-@container (max-width:849px) {
-  .register.full-text .col-attribute .attr-cell { min-width:0; max-width:100% }
-  .register.full-text.requirements tbody tr .col-attribute { flex:1 1 210px; max-width:100%; overflow-wrap:anywhere }
-}
 /* Project-level definitions and bulk edits */
 .attr-manager { color:#26324a; font-size:13.5px; overflow-wrap:anywhere }
 .attr-manager .error { margin-top:14px }

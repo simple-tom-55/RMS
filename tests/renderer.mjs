@@ -13,6 +13,7 @@ export async function renderer(standalone) {
         import { Reports } from './client/Reports.jsx';
         import { ReportEditor } from './client/ReportEditor.jsx';
         import { ReportPaper } from './client/ReportPaper.jsx';
+        import { AllProjects } from './client/Projects.jsx';
         import { Root } from './client/main.jsx';
         import { App } from './client/ui.jsx';
         import { Overview, Register, Activity, Baselines } from './client/Workspace.jsx';
@@ -21,7 +22,7 @@ export async function renderer(standalone) {
         import { Settings } from './client/Settings.jsx';
         export function screen(ctx,view,props={}) {
           if(view==='root')return render(<Root initialSession={ctx}/>);
-          const Widget={Reports,ReportEditor,ReportPaper,Overview,Register,Activity,Baselines,Details,Editors,Settings,AttributeManager,AttributeValue}[view];
+          const Widget={AllProjects,Reports,ReportEditor,ReportPaper,Overview,Register,Activity,Baselines,Details,Editors,Settings,AttributeManager,AttributeValue}[view];
           return render(<App.Provider value={ctx}><Widget {...props}/></App.Provider>);
         }
       `,resolveDir:process.cwd(),loader:'jsx',

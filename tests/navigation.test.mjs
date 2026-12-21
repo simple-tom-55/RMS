@@ -8,7 +8,7 @@ const state=seedState();
 const read=hash=>readRoute(hash,state,true);
 
 test('internal links stay on the same file or deployment path and restore the selected view',()=>{
-  for(const hash of ['#trace','#results','#attributes','#reports','#page=tests&project=HBR&attributes=1',
+  for(const hash of ['#trace','#results','#attributes','#reports','#page=tests&project=HBR&attributes=1','#page=trace&project=ATL&attributes=1',
     '#page=settings&project=BLM&section=account','#page=baselines&project=ATL&baseline=baseline-1&compare=ATL-001',
     '#page=trace&project=ATL&item=ATL-001&tab=links','#page=reports&project=ATL&report=ATL-R001&revision=1&item=ATL-T003&tab=runs']){
     const view=read(hash);

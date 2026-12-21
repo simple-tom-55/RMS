@@ -13,7 +13,7 @@ function output(path, contents) {
   }
 }
 const read = path => readFileSync('client/' + path, 'utf8');
-const css = ['base','workspace','projects','trace','details','editors','settings','attribute-values','attributes','reports','report-editor','print','report-paper'].map(name => read(name + '.css')).join('\n');
+const css = ['base','workspace','projects','trace','details','editors','settings','attribute-values','attributes','reports','report-editor','print','report-paper','modules'].map(name => read(name + '.css')).join('\n');
 const icon = 'data:image/svg+xml;base64,' + Buffer.from(read('mark.svg')).toString('base64');
 
 async function bundle(demo) {

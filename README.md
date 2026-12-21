@@ -2,20 +2,19 @@
 
 RMS (Requirement Management System) is a self-hosted tool for managing requirements and tests across product lines. A requirement has a stable ID, an owner, revision history and a discussion. Test results identify the exact revisions they verified.
 
-**[Launch live demo][demo]** · **[Download offline demo (ZIP)][offline]** · **[Self-host RMS](#run-the-authenticated-app)**
+**Preview the module workspace** · [Run locally](#run-the-demo-locally) · [Self-host RMS](#run-the-authenticated-app)
 
-Explore three fictional products in [All projects][demo]. No installation or sign-in is required. Jump straight to [custom attributes][attributes], [traceability][trace], [test results][results] or the [sample test report][reports].
+This branch, `doors-ish-test`, opens directly in a numbered requirements sheet. To try it offline, download this branch with **Code → Download ZIP**, extract it and open `demo.html`. If you already have this branch checked out, open the file from the repository root. GitHub Pages continues to serve `main`.
 
-**Use sample data only.** The demo keeps edits in your browser when storage is available. It has no connection to a shared RMS workspace.
+**Use sample data only.** The offline demo includes three fictional products. It keeps edits in this browser when storage is available and has no connection to a shared RMS workspace.
 
-To try the demo offline, extract the ZIP and open `demo.html` in a browser. If you already cloned the repository, open `demo.html` from the project folder.
+## Work in a module
 
-[demo]: https://simple-tom-55.github.io/RMS/
-[offline]: https://simple-tom-55.github.io/RMS/RMS-demo.zip
-[attributes]: https://simple-tom-55.github.io/RMS/#attributes
-[trace]: https://simple-tom-55.github.io/RMS/#trace
-[results]: https://simple-tom-55.github.io/RMS/#results
-[reports]: https://simple-tom-55.github.io/RMS/#reports
+- **Navigate.** Expand a project in Explorer to open Requirements, Test cases or Traceability. Click the project name for its overview. The module outline jumps to a section. The chevron beside a section number folds its children. Sorting keeps matching children with their parent. Use the permanent ID for references because a move can change the outline number.
+- **Inspect.** Click an ID or title. A wide window shows the record alongside the sheet. On a smaller screen it opens over the sheet. Follow links and switch between details, results, comments and revision history. Press Esc to close the panel.
+- **Edit.** Click a status, priority or owner. Double-click a statement or custom value, or use the pencil to edit a title. Arrow keys move the focused cell. In Object text, Enter edits the title and F2 edits the visible statement. Save with Ctrl+Enter or ⌘+Enter. Esc cancels. A saved change creates a revision wherever that object is shared.
+- **Trace.** Select a count in Links and choose **Manage links** to connect or disconnect an existing requirement and test. The count reflects this project. The inspector includes related records across projects. In the matrix, click the chain icon to manage links directly. Changing a link revises the test and makes prior results stale.
+- **Customize.** Use **Standard view → Attribute view** to see custom fields. Drag a header edge to resize it or double-click the edge to reset it. Set columns, filters and sort order, then choose **Save view as…** from the view menu. Named views are local to this browser, user, project and module. Column widths apply across views. Search terms are temporary.
 
 **Pilot status.** Start with fictional data. All signed-in accounts can see and export every project. The app uses one database and one workspace-wide revision counter. Review the [deployment boundaries](docs/operations.md#account-boundaries) before choosing an audience or entering company data.
 
@@ -29,11 +28,11 @@ To try the demo offline, extract the ZIP and open `demo.html` in a browser. If y
 
 Use your browser’s **Back** and **Forward** buttons to revisit records and tabs. Right-click a requirement ID or title to open it in another tab or copy the link. A demo link points to a view in the recipient’s own copy of the sample data. It does not include your edits.
 
-The live demo shortcuts share the same browser storage. Downloaded copies and local previews have separate storage. Moving the file, switching browsers or using private browsing can change access to saved edits. Use **Export → Workspace JSON** to keep a copy. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements.
+The standalone file and local HTTP preview have separate browser storage. Moving the file, switching browsers or using private browsing can change access to saved edits. Use **Export → Workspace JSON** to keep a copy. **Offline demo → Reset demo** discards edits after confirmation and restores all three fictional projects. Previously edited Atlas demos gain the field definitions without adding fictional values to saved requirements.
 
 ## Reuse work across product lines
 
-Workspaces with several projects open in **All projects**. Select a product card to narrow the list, or choose **Shared** to see records used by more than one product. The first project shown for a record is its home. It supplies the permanent ID and custom fields. Sharing changes which registers and reports use a record. All workspace members already have read access across projects.
+Open **All projects** at the top of Explorer to work across products. Select a product card to narrow the list, or choose **Shared** to see records used by more than one product. The first project shown for a record is its home. It supplies the permanent ID and custom fields. Sharing changes which registers and reports use a record. All workspace members already have read access across projects.
 
 | When you need | Choose | What happens |
 | --- | --- | --- |
@@ -51,7 +50,7 @@ Project baselines freeze shared records and the additional requirements needed t
 
 Each project represents one product line. Start with a **Level 1** requirement describing an outcome the product must provide. Give each independently verifiable part of that outcome a **Level 2** requirement. Every child has one Level 1 parent in its home project. Sharing a child alone shows its home parent for context in the receiving traceability matrix. Add a child in **Traceability** to preselect the parent, or choose a level in **New requirement**. IDs stay fixed when a child moves between parents. The new revision records the change. Move the children first if a parent needs to become a child.
 
-**Requirements** is the searchable register. Use **Filter → Level** to review one tier at a time. Enable the **Parent** column to see the link. Both the register and **Traceability** start with **Full text** on. Select and copy complete statements directly, or turn off **Full text** to scan the titles. **Columns** remembers each project and view separately in this browser when storage is available.
+**Requirements** is the searchable module. Use **Filter → Level** to review one tier at a time. Enable the **Parent** column to see the link. Both the module and **Traceability** start with **Full text** on. Select and copy complete statements directly, or turn off **Full text** to scan the titles. **Columns** remembers each project and view separately in this browser when storage is available.
 
 **Traceability** shows each Level 1 requirement once on the left, with its children to the right. On small screens the children follow their parent. Collapse a group to scan the next parent. Searching for a parent shows the whole group. Searching for a child keeps its parent in view. Filter by status, verification, priority, type or owner at either level. Use **No children** to find parents that still need decomposition.
 
@@ -69,7 +68,7 @@ Open **Requirements → Attributes → New attribute**. A field belongs to one p
 | Multiple choice | Verification method | Any combination of Test, Analysis, Inspection and Demonstration |
 | Bulleted list | Review checklist | One free-form entry per line |
 
-**Try it in Atlas.** Open **ATL-001** and scroll to **Attributes**. The memo and source file also appear under **Links**. On a fresh Atlas demo, **SharePoint memo** and **Verification method** appear in both review views. Use **Columns → Reset columns** to restore these defaults if you previously customized the view. Search for `TM-014` to locate other requirements based on that memo. Open **Filter** to select a choice, find unfilled fields or show populated fields. Traceability has separate column settings and displays enabled values under each parent and child. The sample destinations use fictional addresses under `example.org`.
+**Try it in Atlas.** Open **ATL-001** and scroll to **Attributes**. The memo and source file also appear under **Links**. To display **SharePoint memo** and **Verification method** beside the wording, select them in **Columns**. Both are visible by default in the Atlas traceability matrix. Search for `TM-014` to locate other requirements based on that memo. Open **Filter** to select a choice, find unfilled fields or show populated fields. Traceability has separate column settings and displays enabled values under each parent and child. The sample destinations use fictional addresses under `example.org`.
 
 **Change values.** Edit one requirement or choose **Attributes → Set values** for a field. Select records by ID or wording, review their current values and confirm the proposed replacement or clear. Assignment replaces the whole value, including all selected choices or bullets. Only changed requirements get new revisions. As with a wording change, linked test results become stale. A conflict cancels the entire batch.
 
@@ -81,7 +80,7 @@ A project supports up to 64 active attributes per record type. Text and link val
 
 ## Test cases and result evidence
 
-Open [ATL-T003 and its results][results] in a fresh Atlas demo. Choose **Test cases → Attributes** to customize two independent groups of fields. Each supports the same five types as requirements.
+In the Atlas demo, open **Test cases → ATL-T003 → Results**. Choose **Test cases → Attributes** to customize two independent groups of fields. Each supports the same five types as requirements.
 
 | Group | Included fields | When to use them |
 | --- | --- | --- |
@@ -94,7 +93,7 @@ Open HTTP or HTTPS links in a new tab. Copy an `s3://bucket/path/` location into
 
 ## Write a test report
 
-[Open the Atlas report][reports] in the live demo. **ATL-R001** covers a 321-hour battery test against a 336-hour minimum. It includes a comparison plot and an original lab PDF. Existing edited demos retain their work and may have no sample report.
+Open **Test reports** in the Atlas demo. **ATL-R001** covers a 321-hour battery test against a 336-hour minimum. It includes a comparison plot and an original lab PDF. Existing edited demos retain their work and may have no sample report.
 
 1. Select **Test reports → New report** or **Test cases → Results → Create report** on a specific execution. Select the runs to include. For a review of a retry, select both the failed and passing attempts. **Add latest per test** adds each matching test's latest result only.
 2. RMS fills in the requirement IDs, statements, test procedures, notes and result fields from the revisions that were tested. Use **Insert reference** to cite these in the summary, environment or conclusion. Check warnings about IDs that do not match the selected runs. The warning is advisory and covers IDs that use a workspace project prefix.

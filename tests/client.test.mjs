@@ -55,7 +55,7 @@ test('server shell renders login, then an empty workspace for its first admin',a
 function rowText(html, id) {
   for (const [row] of html.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/g)) {
     const text = row.replace(/<[^>]+>/g, ' ').trim();
-    if (text.startsWith(id + ' ')) return text;
+    if (row.includes('data-object="'+id+'"')) return text;
   }
   assert.fail('Missing table row for ' + id);
 }
@@ -82,7 +82,7 @@ test('traceability shows each ID once at its level and current wording to both r
     for(const user of [demoUsers[1],demoUsers[2]]) {
       const ctx={state,project,users:demoUsers,user,isDemo,isAdmin:false,canEdit:user.role==='full'};
       const register=screen({...ctx,page:'requirements'},'Register');
-      assert.ok(/<thead[\s\S]*?>Level<[\s\S]*?Requirement text[\s\S]*?<\/thead>/i.test(register));
+      assert.ok(/<thead[\s\S]*?>ID<[\s\S]*?Object text<[\s\S]*?Links<[\s\S]*?<\/thead>/i.test(register));
       assert.ok(rowText(register,child.id).includes(escaped),'complete wording in Requirements');
       assert.ok(rowText(register,child.id).includes('Level 2'));
       assert.ok(rowText(register,parent.id).includes('Level 1'));
@@ -168,7 +168,8 @@ test('demo screens, evidence, reviews, editor forms and light role render consis
   const ctx={state,users:demoUsers,user:demoUsers[0],project,isDemo:true,isAdmin:true,canEdit:true};
   const home=screen(ctx,'root');
   assert.match(home,/Sensor sampling interval/);
-  assert.match(home,/New system test/);
+  assert.match(home,/System requirements/);
+  assert.match(screen({...ctx,page:'all',route:{page:'all',project:project.id}},'AllProjects'),/New system test/);
   assert.match(screen({...ctx,page:'requirements'},'Register'),/New requirement/);
   assert.match(home,/Offline demo/);
   for(const page of ['requirements','tests','trace','mine','review','gap'])
@@ -181,7 +182,8 @@ test('demo screens, evidence, reviews, editor forms and light role render consis
       assert.match(screen(ctx,'Details',{id,tab}),new RegExp(id));
   }
   const light={...ctx,user:demoUsers[2],isAdmin:false,canEdit:false};
-  assert.doesNotMatch(screen(light,'root'),/New system test|Reuse ATL-001/);
+  assert.doesNotMatch(screen(light,'root'),/New requirement|Edit title of ATL-001/);
+  assert.doesNotMatch(screen({...light,page:'all',route:{page:'all',project:project.id}},'AllProjects'),/New system test|Reuse ATL-001/);
   assert.doesNotMatch(screen({...light,page:'requirements'},'Register'),/New requirement/);
   assert.doesNotMatch(screen(light,'Details',{id:'ATL-001',tab:'details'}),/>Edit</);
   assert.match(screen(light,'Details',{id:'ATL-001',tab:'comments'}),/Post comment/);
@@ -197,7 +199,7 @@ test('the offline traceability shortcut opens the matrix and keeps server naviga
   const ctx={state:seedState(),user:demoUsers[0],users:demoUsers};
   const offline=await renderer(true),hosted=await renderer(false);
   assert.ok(offline(ctx,'root').includes('class="trace-matrix"'));
-  assert.ok(hosted(ctx,'root').includes('class="portfolio"'));
+  assert.ok(hosted(ctx,'root').includes('class="module-sheet"'));
 });
 
 test('earlier links are marked for review without implying they are direct Level 2 children',async()=>{
@@ -278,7 +280,7 @@ test('selected attributes are visible per project in the register and alongside 
   assert.ok(!other.includes('SharePoint memo')&&!other.includes('TM-014'));
 });
 
-test('the demo register shows attributes and the shortcut opens the same saved workspace',async t=>{
+test('the module exposes attributes and the shortcut opens the same saved workspace',async t=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'location');
   const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   const data=new Map();
@@ -293,10 +295,10 @@ test('the demo register shows attributes and the shortcut opens the same saved w
   const render=await renderer(true),server=await renderer(false);
   const initial=await workspace({reset:true});
   const html=render(initial,'root');
-  assert.ok(html.includes('SharePoint memo')&&html.includes('Verification method')&&html.includes('TM-014.pdf'));
+  assert.ok(html.includes('Standard view')&&html.includes('Choose columns')&&html.includes('Object text'));
   assert.ok(html.includes('>Attributes</a>')&&!html.includes('Requirement attributes'));
   const hosted=server(initial,'root');
-  assert.ok(!hosted.includes('TM-014.pdf'),'sample columns are specific to the offline demo');
+  assert.ok(!hosted.includes('TM-014.pdf')&&!html.includes('TM-014.pdf'),'the standard view keeps evidence in the inspector');
   await writeAction({type:'saveAttribute',projectId:'ATL',data:{name:'Team notes',kind:'text'}},initial);
   globalThis.location.hash='#attributes';
   const fromShortcut=await workspace();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, useApp, Link, I, Avatar, ProjectMark, Brand, roleName, Field, Popover, Empty, Modal } from './ui.jsx';
+import { App, useApp, Link, I, Avatar, Brand, roleName, Field, Popover, Empty, Modal } from './ui.jsx';
 import { api, workspace, writeAction } from 'rms-transport';
 import { sections, views, labels, readRoute, destination, routeHash, parentRoute, panelDepth } from './navigation.mjs';
 import { AllProjects, ShareDialog } from './Projects.jsx';
@@ -37,37 +37,57 @@ function Login({onSuccess}) {
 }
 function ProfileMenu({onLogout}) {
   const {user,users,switchUser}=useApp();
-  return <Popover align="left" above label="Account menu" className="profile" width={212} trigger={<>
-    <Avatar user={user} size={32}/><span className="profile-text"><strong className="ell">{user.name}</strong><small>{roleName(user.role)}</small></span><I name="ChevronsUpDown" size={15}/></>}>
+  return <Popover label="Account menu" className="account-button" width={230} trigger={<>
+    <Avatar user={user} size={29}/><I name="ChevronDown" size={13}/></>}>
+    <div className="account-label"><strong className="ell">{user.name}</strong><small>{roleName(user.role)}</small></div><hr/>
     {demo&&<><div className="eyebrow">Try a demo role</div>{users.slice(0,3).map(u=>
       <button className="option" key={u.id} data-close onClick={()=>switchUser(u.id)}><Avatar user={u} size={23}/>{roleName(u.role)}{u.id===user.id&&<I name="Check"/>}</button>)}<hr/></>}
     <Link className="option" data-close to={{page:'settings',section:'account'}}><I name="Settings"/>Account settings</Link>
     {!demo&&<button className="option" data-close onClick={onLogout}><I name="LogOut"/>Sign out</button>}
   </Popover>;
 }
-function Sidebar({onLogout}) {
+function ProjectFolder({folder}) {
+  const {project,page}=useApp();
+  const current=folder===project&&page!=='all'&&page!=='settings';
+  const [open,setOpen]=useState(current);
+  useEffect(()=>{if(current)setOpen(true);},[current,page]);
+  return <div className="tree-folder">
+    <div className="folder-row">
+      <button aria-expanded={open} aria-label={(open?'Collapse ':'Expand ')+folder.name} onClick={()=>setOpen(!open)}>
+        <I name={open?'ChevronDown':'ChevronRight'} size={14}/>
+      </button>
+      <Link className="ell" title={folder.name+' overview'} to={{page:'overview',project:folder.id}} aria-current={current&&page==='overview'?'page':undefined}>
+        <I name={open?'FolderOpen':'Folder'} size={17}/><span className="ell">{folder.name}</span>
+      </Link>
+    </div>
+    {open&&<div className="tree-children">{sections.slice(1).map(([id,icon,label])=>
+      <Link className={'tree-link nav-'+id} key={id} to={{page:id,project:folder.id}} aria-current={current&&page===id?'page':undefined}>
+        <I name={icon} size={16}/>{label}</Link>)}</div>}
+  </div>;
+}
+function Sidebar({setOutline}) {
   const {page,project,state,canEdit,edit}=useApp();
-  const row=([id,icon,label])=><Link className="nav-item" key={id} aria-current={page===id?'page':undefined} to={{page:id}}>
-    <I name={icon} size={17.5}/>{label}</Link>;
+  const row=([id,icon,label])=><Link className="tree-link" key={id} aria-current={page===id?'page':undefined} to={{page:id}}>
+    <I name={icon} size={16}/>{label}</Link>;
   return <aside className="sidebar">
-    <div className="logo-line"><Brand/></div>
+    <div className="explorer-head"><strong>Explorer</strong>
+      {canEdit&&<button className="icon-btn" title="New project" aria-label="New project" onClick={()=>edit({kind:'project'})}><I name="FolderPlus" size={17}/></button>}
+    </div>
     <nav aria-label="Workspace">
       {project&&row(['all','Network','All projects'])}
-      <Popover align="left" label="Switch project" className="project-pick" width={205}
-        trigger={<><ProjectMark project={project}/><span className="ell">{project?.name||'Projects'}</span><I name="ChevronsUpDown" size={15}/></>}>
-        <div className="eyebrow">Projects</div>
-        {state.projects.map(p=><Link data-close key={p.id} className="option" to={{page:'requirements',project:p.id}}><ProjectMark project={p}/><span className="ell">{p.name}</span>{project?.id===p.id&&<I name="Check"/>}</Link>)}
-        {canEdit&&<><hr/><button className="option" data-close onClick={()=>edit({kind:'project'})}><I name="Plus"/>New project</button></>}
-      </Popover>
-      {project&&<><div className="eyebrow">Project</div>{sections.map(row)}
-        <div className="eyebrow">Quick views</div>{views.map(row)}</>}
+      {state.projects.map(p=><ProjectFolder key={p.id} folder={p}/>)}
+      {project&&<details className="quick-views" open>
+        <summary><I name="ChevronRight" size={13}/>Quick views</summary>
+        {views.map(row)}
+      </details>}
     </nav>
-    <div className="nav-bottom">{row(['settings','Settings','Settings'])}<ProfileMenu onLogout={onLogout}/></div>
+    <div className="outline-slot" ref={setOutline}/>
+    <div className="explorer-foot">{row(['settings','Settings','Settings'])}</div>
   </aside>;
 }
 function Search({close}) {
   const [q,setQ]=useState('');
-  const {state,project,go}=useApp();
+  const {state,project,page,go}=useApp();
   const matches=searchWorkspace(state,q);
   function result(item){
     if(item.runIds)return {project:item.projectId,report:item.id};
@@ -104,6 +124,8 @@ function Guide({close,reset,demoMode}) {
   const [confirm,setConfirm]=useState(false);
   return <Modal title={demoMode?'Offline demo':'Workspace guide'} onClose={close}>
     <div className="stack guide">
+      <p><strong>Inside a module</strong>, use the outline to jump to a section. Click a title or ID to inspect it. Use the Links column to connect tests. Drag a header edge to resize a column.</p>
+      <p>Use arrow keys to move between cells. Double-click text or press <strong>F2</strong> to edit. Press <strong>Ctrl or ⌘ + Enter</strong> to save and <strong>Esc</strong> to cancel. Changes to shared objects apply in all their projects.</p>
       {demoMode?<><p>Explore three fictional projects. Changes {volatile?'last until this tab closes':'are saved in this browser on this device'}. Use sample data only.</p>
         <div className="row wrap">{users.slice(0,3).map(u=><button className="btn" key={u.id} onClick={()=>{close();switchUser(u.id);}}><Avatar user={u} size={22}/>{roleName(u.role)}</button>)}</div>
         <p>Start with <Link className="link" to={{page:'requirements',project:'ATL',item:'ATL-001'}}>ATL-001</Link>. Review its discussion and revisions. In Atlas, open <Link className="link" to={{page:'trace',project:'ATL'}}>Traceability</Link> to compare each parent with its children and their test results.</p>
@@ -112,7 +134,7 @@ function Guide({close,reset,demoMode}) {
         <button className="btn danger" onClick={()=>{if(!confirm)return setConfirm(true);reset();}}><I name="RotateCcw"/>{confirm?'Confirm reset and discard demo changes':'Reset demo'}</button>
       </>:<>
         <p>In <Link className="link" to={{page:'all'}}>All projects</Link>, choose Reuse to share one requirement or adapt its wording as an independent draft. A system test can link requirements from several projects.</p>
-        <p>Use the project picker to switch products. Each project has its own prefix for permanent requirement and test IDs.</p>
+        <p>Open a project folder in the explorer to switch products. Select its name for an overview. Each project has its own prefix for permanent requirement and test IDs.</p>
         <p><strong>Requirements</strong> can be Level 1 parents or Level 2 children. Each child has one parent in this project. Changing the parent preserves the ID and creates a revision. Every member can comment.</p>
         <p>Choose <strong>Requirements → Attributes</strong> to define project fields. Fill them in on a requirement or use <strong>Set values</strong> to update several together. In either view, choose <strong>Columns</strong> to display them.</p>
         <p><strong>Traceability</strong> groups children under each parent. Search for a child to see it alongside its parent. Level 2 coverage counts children with a linked test. Each result applies only to the tested revisions.</p>
@@ -125,16 +147,18 @@ function Guide({close,reset,demoMode}) {
     </div>
   </Modal>;
 }
-function TopBar({toggle,popup,refresh}) {
+function TopBar({toggle,popup,refresh,onLogout}) {
   const {project,page}=useApp();
   return <header className="topbar">
+    <Link className="app-home" to={{page:'all'}}><Brand/></Link>
     <button className="icon-btn" title="Toggle navigation" aria-label="Toggle navigation" onClick={toggle}><I name="PanelLeft" size={18}/></button>
-    <div className="crumbs">{project&&page!=='settings'&&page!=='all'&&<><Link className="ell" to={{page:'overview'}}>{project.name}</Link><I name="ChevronRight" size={14}/></>}<strong>{labels[page]}</strong></div>
+    <div className="crumbs">{page!=='all'&&<><Link className="root-crumb" to={{page:'all'}}>Workspace</Link><I name="ChevronRight" size={13}/></>}{project&&page!=='settings'&&page!=='all'&&<><Link className="ell" to={{page:'overview'}}>{project.name}</Link><I name="ChevronRight" size={14}/></>}<strong>{labels[page]}</strong></div>
     <div className="top-right">
-      <button className="quick-search" title="Search all projects" aria-label="Search all projects" onClick={()=>popup('search')}><I name="Search" size={16}/><span>Search…</span><kbd>{/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
+      <button className="quick-search" title="Search all projects" aria-label="Search all projects" onClick={()=>popup('search')}><I name="Search" size={16}/><span>Search workspace</span><kbd>{/Mac/.test(globalThis.navigator?.platform)?'⌘ K':'Ctrl K'}</kbd></button>
       {demo?<button className="demo-key" onClick={()=>popup('demo')}><I name="Laptop" size={15}/>Offline demo</button>:
         <button className="icon-btn" title="Refresh workspace" aria-label="Refresh workspace" onClick={refresh}><I name="RefreshCw"/></button>}
-      <button className="icon-btn" title="Workspace guide" aria-label="Workspace guide" onClick={()=>popup('guide')}><I name="CircleHelp" size={19}/></button>
+      <button className="icon-btn" title="Workspace guide" aria-label="Workspace guide" onClick={()=>popup('guide')}><I name="CircleHelp" size={18}/></button>
+      <ProfileMenu onLogout={onLogout}/>
     </div>
   </header>;
 }
@@ -144,6 +168,7 @@ export function Root({initialSession=null}={}) {
   const route=session?.state?readRoute(hash,session.state,demo):{page:'requirements'};
   const {page,section,report,revision,item,tab,attributes}=route;
   const [editor,edit]=useState(null), [modal,popup]=useState(null);
+  const [outline,setOutline]=useState(null);
   const [startRun,setStartRun]=useState(null);
   const canLeave=useRef(null);
   const [narrow,collapse]=useState(false), [mobile,setMobile]=useState(false);
@@ -231,24 +256,28 @@ export function Root({initialSession=null}={}) {
   async function reset(){
     try{await reload({reset:true});replace('');toast('Sample projects restored');}catch(e){toast(e.message);}
   }
-  const value={...session,project,isDemo:demo,canEdit,isAdmin:user.role==='admin',busy,submit,api,reload,toast,
+  const sheet=Page===Register&&!!project;
+  const value={...session,outline,navigateFromOutline:()=>setMobile(false),project,isDemo:demo,canEdit,isAdmin:user.role==='admin',busy,submit,api,reload,toast,
     openExport:()=>popup('export'),switchUser,edit,page,route,go,closePanel,canLeave};
   const close=()=>popup(null);
   return <App.Provider value={value}>
     <div className={'shell'+(narrow?' collapsed':'')+(mobile?' mobile-open':'')}>
       {mobile&&<button className="nav-scrim" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
-      <Sidebar onLogout={async()=>{try{await api('/api/logout',{});signOut();}catch(e){toast(e.message);}}}/>
-      <main className="main">
-        <TopBar toggle={()=>window.matchMedia('(max-width: 840px)').matches?setMobile(!mobile):collapse(!narrow)} popup={popup}
-          refresh={()=>reload().then(()=>toast('Workspace refreshed')).catch(e=>toast(e.message))}/>
+      <TopBar toggle={()=>window.matchMedia('(max-width: 840px)').matches?setMobile(!mobile):collapse(!narrow)} popup={popup}
+        onLogout={async()=>{try{await api('/api/logout',{});signOut();}catch(e){toast(e.message);}}}
+        refresh={()=>reload().then(()=>toast('Workspace refreshed')).catch(e=>toast(e.message))}/>
+      <div className="work-area">
+      <Sidebar setOutline={setOutline}/>
+      <main className={'main'+(sheet?' sheet-main':'')}>
         <div className="page" key={pageKey}>
           {project||page==='settings'?<Page section={page==='reports'?{reportId:report,revision,startRun}:section} openAttributes={attributes}/>:
             <Empty icon="FolderPlus" title="Your first project" text={canEdit?'Give this product a name and a short prefix for its requirement IDs.':'A full user can create the first project.'}>
               {canEdit&&<button className="btn primary" onClick={()=>edit({kind:'project'})}><I name="Plus"/>New project</button>}</Empty>}
         </div>
       </main>
+      {item&&<Details key={item} id={item} tab={tab} close={closePanel} dock={sheet}/>}
+      </div>
     </div>
-    {item&&<Details key={item} id={item} tab={tab} close={closePanel}/>}
     {editor?.kind==='share'?<ShareDialog item={editor.item} close={()=>edit(null)}/>:editor&&<Editors editor={editor} onClose={()=>edit(null)} onSaved={saved}/>}
     {modal==='search'&&<Search close={close}/>}
     {modal==='export'&&<Export close={close}/>}

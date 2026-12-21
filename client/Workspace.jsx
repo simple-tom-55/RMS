@@ -1,13 +1,12 @@
 import {useEffect, useMemo, useState} from 'react';
-import {Badge, Priority, ExportButton, Heading, I, NewButton, Owner, Avatar, Link, useApp, Empty, Popover, Modal, shortDate, dateTime} from './ui.jsx';
+import {ExportButton, Heading, I, NewButton, Owner, Avatar, Link, useApp, Empty, Popover, Modal, shortDate, dateTime} from './ui.jsx';
 import {requirementStatus, testStatus} from '../shared/domain.mjs';
-import {SharingLabel} from './Projects.jsx';
+import {ModuleSheet, ViewMenu} from './ModuleSheet.jsx';
+import {moduleRows} from './moduleView.mjs';
 import {inProject as belongsTo, localHierarchy, projectFieldsFor} from '../shared/projects.mjs';
-import {plainClick} from './navigation.mjs';
 import {TraceMatrix, TraceSummary} from './TraceMatrix.jsx';
 import {traceRows} from './traceView.mjs';
 import {AttributeManager} from './AttributeManager.jsx';
-import {AttributeValue} from './AttributeValues.jsx';
 import {attributeSearch, definitionChanges, displayField, isAttributeId,
   isRunField, matchesField, reconcileView, resultSearch, valueFor} from './attributeView.mjs';
 import {attributeText} from '../shared/attributes.mjs';
@@ -45,16 +44,16 @@ function useProject() {
 const checks=['Passed','Failed','Stale','Blocked','Not run'];
 const sorter=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
 const pct=(n,total)=>total?Math.round(n/total*100):0;
-const reqFields={level:'Level',statement:'Requirement text',status:'Status',priority:'Priority',type:'Type',ownerId:'Owner',verification:'Verification',updatedAt:'Updated',revision:'Revision',parentId:'Parent'};
-const testFields={verification:'Last result',ownerId:'Owner',linked:'Requirements',updatedAt:'Updated',revision:'Revision'};
+const reqFields={statement:'Requirement text',status:'Status',priority:'Priority',verification:'Verification',ownerId:'Owner',type:'Type',level:'Level',linked:'Linked tests',updatedAt:'Updated',revision:'Revision',parentId:'Parent'};
+const testFields={verification:'Last result',ownerId:'Owner',linked:'Requirements',preconditions:'Preconditions',updatedAt:'Updated',revision:'Revision'};
 const traceFields={statement:'Requirement text',linked:'Linked tests',verification:'Verification',status:'Status',ownerId:'Owner'};
 const defaultVisible={
-  requirements:['level','statement','status','priority','ownerId','verification','updatedAt'],
+  requirements:['statement','status','priority','verification','ownerId'],
   tests:['verification','ownerId','linked','updatedAt'],
   trace:['statement','linked','verification'],
 };
 
-// Show the two example attributes in Atlas on first use and on Reset columns.
+// In the demo, include example references on the trace matrix.
 // Existing project preferences still win, including an intentionally empty set.
 function initialColumns(mode,fields,projectId) {
   const normal=defaultVisible[mode];
@@ -62,11 +61,10 @@ function initialColumns(mode,fields,projectId) {
     const evidence=projectId+'-RA001';
     return Object.hasOwn(fields,evidence)?['verification',evidence,'linked','ownerId']:normal;
   }
-  if(!__DEMO__||projectId!=='ATL') return normal;
+  if(mode!=='trace'||!__DEMO__||projectId!=='ATL') return normal;
   const exampleFields=['ATL-A001','ATL-A003'].filter(id=>Object.hasOwn(fields,id));
   if(!exampleFields.length) return normal;
-  const base=mode==='trace'?normal:['level','statement','status','verification'];
-  return [...base,...exampleFields];
+  return [...normal,...exampleFields];
 }
 
 // Column choices are local to the view and product. Do not store field names or values.
@@ -87,63 +85,16 @@ function useColumns(mode,fields,projectId) {
   }
   return [columns,change];
 }
-function Metrics({items,mode,filter,change}) {
-  const total=items.length, count=(key,val)=>items.filter(i=>i[key]===val).length;
-  const coverage=pct(items.filter(i=>i.linked.length).length,total);
-  const columns=mode==='requirements'?[
-    ['All requirements',total,'NotebookText','indigo'],['Approved',count('status','Approved'),'CircleCheck','green','status'],
-    ['In review',count('status','In review'),'Clock3','amber','status'],['Draft',count('status','Draft'),'CircleDashed','slate','status']
-  ]:[
-    ['All test cases',total,'FlaskConical','indigo'],['Passed',count('verification','Passed'),'CircleCheck','green','verification'],
-    ['Failed',count('verification','Failed'),'CircleX','red','verification'],['Stale',count('verification','Stale'),'RefreshCw','purple','verification']
-  ];
-  return <section className="summary panel" aria-label="Project totals">
-    {columns.map(([name,n,icon,tone,field])=><button key={name} className={'metric '+(field&&filter[field]===name?'selected':'')}
-      onClick={()=>change(field&&filter[field]!==name?{[field]:name}:{})}>
-      <span className={'summary-glyph '+tone}><I name={icon} size={19}/></span>
-      <span><small>{name}</small><b>{n}</b></span>
-    </button>)}
-    {mode!=='tests'&&<Link className="coverage" title="View traceability" to={{page:'trace'}}>
-      <span className="ring" style={{'--amount':coverage+'%'}}/><span><small>Test coverage</small><b>{coverage}%</b></span><I name="ArrowUpRight"/>
-    </Link>}
-  </section>;
-}
-function Links({ids}) {
-  return <div className="inline-ids">{!ids.length?'—':ids.map(id=>
-    <Link className="mono" key={id} to={{item:id}}>{id}</Link>)}</div>;
-}
-function Wording({record}) {
-  // Let reviewers select and copy all or part of a statement without opening a drawer.
-  return <p className="req-wording" onClick={e=>e.stopPropagation()}>{record.statement}</p>;
-}
-function Cell({item:x,field,definition}) {
-  if(definition) return <div className="attr-cell" onClick={e=>e.stopPropagation()}>
-    <AttributeValue definition={displayField(x,definition)} value={valueFor(x,field)}/>
-  </div>;
-  switch(field){
-    case 'statement': return <Wording record={x}/>;
-    case 'level': return <span className={'tier-tag '+(x.parentId||x.externalParentId?'tier-child':'tier-root')}>{x.level}</span>;
-    case 'ownerId': return <Owner id={x.ownerId}/>;
-    case 'priority': return <Priority value={x.priority}/>;
-    case 'status': return <Badge value={x.status}/>;
-    case 'verification': return <Link title="View links and evidence" to={{item:x.id,tab:x.steps?'runs':'links'}}><Badge plain value={x.verification}/></Link>;
-    case 'revision': return 'v'+x.revision;
-    case 'updatedAt': return <span className="muted" title={dateTime(x.updatedAt)}>{shortDate(x.updatedAt)}</span>;
-    case 'linked': return <Links ids={x.linked}/>;
-    case 'parentId': return <Links ids={[x.externalParentId||x.parentId].filter(Boolean)}/>;
-    default: return x[field];
-  }
-}
 const filterOptions={
   status:['Approved','In review','Draft','Retired'],priority:['High','Medium','Low'],
   type:['Functional','Performance','Interface','Safety','Constraint','Usability'],
   verification:[...checks,'Unlinked']
 };
 export function Register({openAttributes=false}={}) {
-  const {page,user,users,go,project,canEdit,edit,closePanel,state}=useApp();
+  const {page,user,users,go,project,canEdit,closePanel,state,route}=useApp();
   const {reqs,tests}=useProject();
   const isTest=page==='tests',trace=page==='trace',mode=isTest||trace?page:'requirements';
-  const title={requirements:'Requirements',tests:'Test cases',trace:'Traceability',mine:'Assigned to me',review:'In review',gap:'Missing tests'}[page];
+  const title={requirements:'System requirements',tests:'Test cases',trace:'Traceability',mine:'Assigned to me',review:'In review',gap:'Missing tests'}[page];
   const items=isTest?tests:page==='mine'?reqs.filter(r=>r.ownerId===user.id):page==='review'?reqs.filter(r=>r.status==='In review'):page==='gap'?reqs.filter(r=>!r.linked.length):reqs;
   const available=scope=>projectFieldsFor(state.projects,isTest?tests:reqs,project,scope).filter(d=>!d.archived);
   const caseFields=available(isTest?'test':'requirement');
@@ -152,9 +103,7 @@ export function Register({openAttributes=false}={}) {
   const byId=new Map(defs.map(def=>[def.id,def]));
   const custom=Object.fromEntries(defs.map(def=>[def.id,(isRunField(def.id)?'Latest · ':'')+def.name]));
   const standard=isTest?testFields:trace?traceFields:reqFields;
-  // Put custom columns beside the wording so they are visible before secondary metadata.
-  const {level,statement,...other}=standard;
-  const fields=isTest?{verification:testFields.verification,...custom,...standard}:{...(level?{level}:{}),...(statement?{statement}:{}),...custom,...other};
+  const fields={...standard,...custom};
   const [columns,show]=useColumns(mode,fields,project.id);
   const [q,setQuery]=useState(''), [requestedFilters,setFilters]=useState({});
   const [folded,fold]=useState(new Set());
@@ -165,7 +114,8 @@ export function Register({openAttributes=false}={}) {
     if(next.has(id)) next.delete(id); else next.add(id);
     fold(next);
   }
-  const [requestedOrder,sort]=useState(['id',true]);
+  const defaultOrder=[trace?'id':'number',true];
+  const [requestedOrder,sort]=useState(defaultOrder);
   const {filters,ordering}=reconcileView(requestedFilters,requestedOrder,byId);
   const [order,asc]=ordering;
   useEffect(()=>{
@@ -173,9 +123,9 @@ export function Register({openAttributes=false}={}) {
     if(ordering!==requestedOrder)sort(ordering);
   },[filters,requestedFilters,ordering,requestedOrder]);
   const fullText=columns.includes('statement');
-  const visible=Object.keys(fields).filter(f=>columns.includes(f));
+  const visible=columns.filter(f=>Object.hasOwn(fields,f));
   function toggle(key) {
-    if(order===key) sort(['id',true]);
+    if(order===key) sort(defaultOrder);
     show(columns.includes(key)?columns.filter(k=>k!==key):[...columns,key]);
   }
   const owners=useMemo(()=>Object.fromEntries(users.map(u=>[u.id,u.name])),[users]);
@@ -205,18 +155,27 @@ export function Register({openAttributes=false}={}) {
   function value(x) {
     if(byId.has(order)) return attributeText(displayField(x,byId.get(order)),valueFor(x,order));
     if(order==='priority')return ['High','Medium','Low'].indexOf(x.priority);
-    if(order==='linked')return x.linked.length;
+    if(order==='linked'||order==='trace')return x.linked.length;
     return label(order,x[order]);
   }
-  const filtered=trace?[]:items.filter(matches).sort((a,b)=>sorter.compare(value(a),value(b))*(asc?1:-1));
-  const groups=useMemo(()=>trace?traceRows(reqs,{query,filters,order,asc,owners,workspace:state.requirements}):[],
-    [trace,reqs,query,filters,order,asc,owners,state.requirements]);
-  const expandable=groups.filter(group=>group.children.length).map(group=>group.parent.id);
+  const included=new Set(items.map(item=>item.id));
+  const compare=order==='number'?null:(a,b)=>sorter.compare(value(a),value(b))*(asc?1:-1);
+  const groups=trace?traceRows(reqs,{query,filters,order,asc,owners,workspace:state.requirements}):
+    moduleRows(isTest?tests:reqs,x=>included.has(x.id)&&matches(x),compare,isTest,!asc);
+  const expandable=groups.filter(group=>group.children.length).map(group=>trace?group.parent.id:group.item.id);
+  useEffect(()=>{
+    if(!trace&&route?.item) {
+      const parent=reqs.find(x=>x.id===route.item)?.parentId;
+      if(parent&&folded.has(parent))toggleGroup(parent);
+    }
+  },[route?.item]);
   const allFolded=expandable.length>0&&expandable.every(id=>folded.has(id));
-  const empty=trace?!groups.length:!filtered.length;
+  const empty=<Empty title={q||active.length?'No matches':'No items in this view'} text={q||active.length?'Try another search or remove a filter.':'New records that match this view will appear here.'}>
+    {(q||!!active.length)&&<button className="btn" onClick={()=>clear()}>Clear search and filters</button>}
+  </Empty>;
   function head(key,text) {
     return <th key={key} className={byId.has(key)?'col-attribute':'col-'+key} aria-sort={order===key?(asc?'ascending':'descending'):'none'}>
-      <button title={trace?(key==='id'?'Sort parent groups by ID':'Sort children within each parent by '+(key==='childId'?'ID':key==='linked'?'test count':'verification')):undefined}
+      <button title={key==='id'?'Sort parent groups by ID':'Sort children within each parent by '+(key==='childId'?'ID':key==='linked'?'test count':'verification')}
         onClick={()=>sort([key,order===key?!asc:true])}>{text}{order===key&&<I name={asc?'ArrowUp':'ArrowDown'} size={13}/>}</button>
     </th>;
   }
@@ -230,16 +189,26 @@ export function Register({openAttributes=false}={}) {
       if(!columns.includes(key)&&(!byId.has(key)||operation==='bulk'))show([...columns,key]);
     }
   }
+  const standardColumns=initialColumns(mode,fields,project.id);
+  const criteria=Object.fromEntries(active);
+  function applyView(view) {
+    show(view.columns.filter(k=>Object.hasOwn(fields,k)));
+    search('');
+    set(Object.fromEntries(Object.entries(view.filters||{}).filter(([k,v])=>options[k]?.includes(v))));
+    const key=view.ordering?.[0];
+    sort(Object.hasOwn(fields,key)||['id','number','trace','title'].includes(key)?view.ordering:defaultOrder);
+  }
+  const matched=groups.reduce((n,g)=>n+g.children.length+1,0);
   return <>
     {openAttributes&&<AttributeManager initialScope={isTest?'test':'requirement'} close={closePanel} onSaved={savedAttribute}/>}
-    <Heading name={title} count={mode!==page?items.length:null}>
-      {!trace&&<Link className="btn manage-attributes" to={{page,attributes:true}}><I name="Tag"/>Attributes</Link>}
+    <Heading name={title} count={trace?null:items.length}>
+      <Link className="btn manage-attributes" to={{page,attributes:true}}><I name="Tag"/>Attributes</Link>
       <ExportButton/><NewButton kind={isTest?'test':'requirement'} label={isTest?'New test case':'New requirement'}/></Heading>
-    {trace?<TraceSummary legacy={legacy} items={items} filters={filters} change={clear}/>:mode===page&&<Metrics items={items} mode={mode} filter={filters} change={clear}/>}
-    <div className={trace?"table-tools trace-tools":"table-tools"}>
-      <label className="search-field"><I name="Search" size={16}/><input type="search" value={q} onChange={e=>search(e.target.value)} aria-label={'Search '+mode} placeholder={trace?'Search requirements and links…':isTest?'Search tests and latest results…':'Search requirements…'}/></label>
+    <div className="module-tools">
+      {!trace&&<ViewMenu key={user.id} mode={mode} fields={fields} columns={visible} filters={criteria} ordering={ordering} standard={standardColumns} apply={applyView}/>}
+      <label className="search-field"><I name="Search" size={16}/><input type="search" value={q} onChange={e=>search(e.target.value)} aria-label={'Search '+mode} placeholder={trace?'Find in matrix…':'Find in module…'}/></label>
       <div className="row">
-        {trace&&<button className="btn fold-all" aria-label={allFolded?'Expand all parents':'Collapse all parents'} title={allFolded?'Expand all parents':'Collapse all parents'}
+        {!isTest&&<button className="btn fold-all" aria-label={allFolded?'Expand all parents':'Collapse all parents'} title={allFolded?'Expand all parents':'Collapse all parents'}
           disabled={!expandable.length} onClick={()=>fold(allFolded?new Set():new Set(expandable))}>
           <I name={allFolded?'ChevronsUpDown':'ListTree'}/><span>{allFolded?'Expand all':'Collapse all'}</span>
         </button>}
@@ -275,30 +244,19 @@ export function Register({openAttributes=false}={}) {
                 <input type="checkbox" checked={columns.includes(d.id)} onChange={()=>toggle(d.id)}/>{d.name}
               </label>)}
             </div>)}
-          <button data-close className="option attr-config" onClick={()=>manage(true)}><I name="SlidersHorizontal" size={14}/>{canEdit?'Manage attributes':'View attributes'}</button>
-          <hr/><button className="option" data-close onClick={()=>{show(initialColumns(mode,fields,project.id));sort(['id',true]);}}><I name="RotateCcw" size={14}/>Reset columns</button>
+          <button data-close className="option attr-config" onClick={()=>go({page,attributes:true})}><I name="SlidersHorizontal" size={14}/>{canEdit?'Manage attributes':'View attributes'}</button>
+          <hr/><button className="option" data-close onClick={()=>{show(standardColumns);sort(defaultOrder);}}><I name="RotateCcw" size={14}/>Reset columns</button>
         </Popover>
       </div>
     </div>
     {!!active.length&&<div className="chips">{active.map(([k,v])=><button className="btn tinted sm" key={k} onClick={()=>set({...filters,[k]:''})}>{trace&&k!=='structure'?label('scope',filters.scope||'children')+' · ':''}{labels[k]} · {label(k,v)} <I name="X" size={14}/></button>)}<button className="link" onClick={()=>clear()}>Clear all</button></div>}
-    <div className={trace?'matrix-panel panel':'table-panel panel'}>
-    {trace?<TraceMatrix legacy={legacy} groups={groups} columns={columns} folded={folded} toggle={toggleGroup} head={head}/>:<table className={'register '+mode+(fullText?' full-text':'')}>
-      <thead><tr>{head('id','ID')}{head('title',isTest?'Test case':fullText?'Title':'Requirement')}{visible.map(key=>head(key,fields[key]))}{isTest&&canEdit&&<th/>}</tr></thead>
-      <tbody>{filtered.map(x=><tr key={x.id} onClick={e=>{if(plainClick(e)&&!e.target.closest("a,button"))go({item:x.id});}}>
-        <td className="col-id"><Link className="item-id mono" title={'View '+x.id} to={{item:x.id}}>{x.id}</Link></td>
-        <td className="col-title"><div className="item-title"><Link to={{item:x.id}}>{x.title}</Link>
-          {!!x.comments&&<Link className="comment-count" title={x.comments+' comments'} to={{item:x.id,tab:'comments'}}><I name="MessageSquare" size={13}/>{x.comments}</Link>}</div><SharingLabel item={x}/>
-        </td>
-        {visible.map(f=><td key={f} className={byId.has(f)?'col-attribute':'col-'+f} data-heading={fields[f]}><Cell item={x} field={f} definition={byId.get(f)}/></td>)}
-        {isTest&&canEdit&&<td><button className="btn sm" onClick={e=>{e.stopPropagation();edit({kind:'run',item:x});}}><I name="Play" size={13}/>Run</button></td>}
-      </tr>)}</tbody>
-    </table>}
-    {empty&&<Empty title={q||active.length?'No matches':'No items in this view'} text={q||active.length?'Try another search or remove a filter.':'New records that match this view will appear here.'}>
-      {(q||!!active.length)&&<button className="btn" onClick={()=>clear()}>Clear search and filters</button>}
-    </Empty>}</div>
-    <div className="table-end">{trace?
-      <>{groups.length} {groups.length===1?'parent':'parents'} · {groups.reduce((n,g)=>n+g.children.length,0)} {legacy?'descendants':'Level 2 requirements'}</>:
-      <>{filtered.length} of {items.length} {isTest?'test cases':'requirements'}</>}</div>
+    {trace?<><TraceSummary legacy={legacy} items={items} filters={filters} change={clear}/>
+      <div className="matrix-panel">
+      <TraceMatrix legacy={legacy} groups={groups} columns={columns} folded={folded} toggle={toggleGroup} head={head}/>
+      {!groups.length&&empty}</div>
+      <div className="sheet-status">{groups.length} {groups.length===1?'parent':'parents'} · {matched-groups.length} {legacy?'descendants':'Level 2 requirements'}</div>
+    </>:<ModuleSheet {...{groups,mode,visible,fields,byId,folded,ordering,sort,options,empty,matched}}
+      toggle={toggleGroup} total={items.length}/>}
   </>;
 }
 function Timeline({limit}) {
